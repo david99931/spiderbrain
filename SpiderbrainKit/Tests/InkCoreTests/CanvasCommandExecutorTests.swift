@@ -290,4 +290,40 @@ final class CanvasCommandExecutorTests: XCTestCase {
 
         XCTAssertTrue(executor.connections.isEmpty, "edges to absent nodes are discarded")
     }
+
+    // MARK: - Effects hook (how the canvas gets saved)
+
+    func testOnEffectsReportsRealChangesWhateverTheOrigin() {
+        let executor = CanvasCommandExecutor()
+        var reported: [[CanvasEffect]] = []
+        executor.onEffects = { reported.append($0) }
+
+        let stroke = makeStroke()
+        executor.execute(.addStroke(stroke), origin: .local)
+        executor.execute(.deleteStrokes(ids: [stroke.id]), origin: .remote)
+
+        XCTAssertEqual(reported, [[.strokeAdded(stroke)], [.strokesRemoved(ids: [stroke.id])]])
+    }
+
+    func testOnEffectsIsSilentForNoOps() {
+        let executor = CanvasCommandExecutor()
+        var calls = 0
+        executor.onEffects = { _ in calls += 1 }
+
+        executor.execute(.removeLastStroke, origin: .local)
+        executor.execute(.deleteStrokes(ids: [UUID()]), origin: .local)
+
+        XCTAssertEqual(calls, 0)
+    }
+
+    func testReplaceAllReportsNothing() {
+        let executor = CanvasCommandExecutor()
+        var calls = 0
+        executor.onEffects = { _ in calls += 1 }
+
+        executor.replaceAll(strokes: [makeStroke()], nodes: [], connections: [])
+
+        XCTAssertEqual(calls, 0, "loaded content is already saved")
+        XCTAssertEqual(executor.strokes.count, 1)
+    }
 }

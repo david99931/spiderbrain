@@ -38,6 +38,28 @@ public final class CanvasController {
         canvas.incomingConnections(to: nodeId)
     }
 
+    // MARK: - Loading and saving
+
+    /// Told about every change to the canvas, local or from a peer, so it can be
+    /// saved. See `CanvasCommandExecutor.onEffects`.
+    public var onEffects: (([CanvasEffect]) -> Void)? {
+        get { canvas.onEffects }
+        set { canvas.onEffects = newValue }
+    }
+
+    /// Run a raw command, for tests that need a canvas in a particular state
+    /// without going through gestures. Not public: the app goes through the
+    /// operations above.
+    func execute(_ command: CanvasCommand) -> [CanvasEffect] {
+        canvas.execute(command, origin: .local)
+    }
+
+    /// Replace the whole canvas with a saved one. Reports no effects: what is
+    /// loaded is already saved, and must not be written back.
+    public func load(strokes: [Stroke], nodes: [Node], connections: [Connection]) {
+        canvas.replaceAll(strokes: strokes, nodes: nodes, connections: connections)
+    }
+
     // MARK: - Strokes
 
     public func addStroke(_ stroke: Stroke) -> [CanvasEffect] {

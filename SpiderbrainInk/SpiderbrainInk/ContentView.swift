@@ -5,7 +5,25 @@ import SpiderbrainKit
 /// M1's whole job: draw on both surfaces and decide whether the custom renderer
 /// holds up against PencilKit. Switch between them mid-sentence - the difference,
 /// if there is one, shows up in the pen-to-ink gap, not in a screenshot.
+/// The canvas this app saves to, opened once per launch.
+///
+/// Shared rather than per window: two windows each writing and compacting their own
+/// copy of the same files would overwrite each other's changes.
+enum SavedCanvas {
+    static let opened: Result<CanvasStore, Error> = Result {
+        try CanvasStore(directory: CanvasStore.defaultDirectory())
+    }
+
+    static var store: CanvasStore? { try? opened.get() }
+
+    /// Write everything out in full. Cheap to call; safe to call often.
+    static func compact() {
+        do { try store?.compact() } catch { print("❌ Couldn't compact the saved canvas: \(error)") }
+    }
+}
+
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var interactionMode: MetalInkView.InteractionMode = .draw
     @State private var stats = MetalInkView.HUDStats()
     @State private var clearToken = 0
@@ -107,6 +125,8 @@ struct ContentView: View {
                         pendingReply: pendingReply,
                         addReplyToken: addReplyToken,
                         syncCoordinator: syncCoordinator,
+                        store: SavedCanvas.store,
+                        onSaveError: { message in latestReply = message },
                         onStats: { stats = $0 },
                         onNodesUpdate: { _ in
                             // Not used - onNodesChanged handles updates
@@ -199,6 +219,19 @@ struct ContentView: View {
             }
         }
         .focusedSceneValue(\.canvasMenuActions, menuActions)
+        .onAppear {
+            if case .failure(let error) = SavedCanvas.opened {
+                latestReply = "Saving is off — couldn't open the saved canvas: \(error.localizedDescription)"
+            }
+        }
+        // Each change is already on disk within a moment of being made. Leaving the
+        // app rewrites the file in full, so the next launch opens quickly.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { SavedCanvas.compact() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+            SavedCanvas.compact()
+        }
     }
 
     /// Everything the menu bar can do, handed to `CanvasMenuCommands`.
@@ -1195,6 +1228,8 @@ private struct MetalInkCanvas: UIViewRepresentable {
     var pendingReply: (sourceId: UUID, text: String, size: Vec2)?
     var addReplyToken: Int
     var syncCoordinator: SyncCoordinator
+    var store: CanvasStore?
+    var onSaveError: (String) -> Void
     var onStats: (MetalInkView.HUDStats) -> Void
     var onNodesUpdate: ([Node]) -> Void
     var onNodesChanged: (([Node]) -> Void)?
@@ -1257,6 +1292,17 @@ private struct MetalInkCanvas: UIViewRepresentable {
 
         // Store reference for receiving strokes and nodes
         syncCoordinator.metalView = view
+
+        // Open the saved canvas. If that fails the app still works, unsaved,
+        // and says so rather than silently losing the user's work later.
+        if let store {
+            do {
+                try view.attach(store)
+            } catch {
+                let message = "Saving is off — couldn't read the saved canvas: \(error.localizedDescription)"
+                DispatchQueue.main.async { onSaveError(message) }
+            }
+        }
 
         context.coordinator.lastClear = clearToken
         context.coordinator.lastUndo = undoToken

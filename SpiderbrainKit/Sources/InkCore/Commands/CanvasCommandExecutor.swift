@@ -24,6 +24,13 @@ public final class CanvasCommandExecutor {
     private var nodeStorage: [Node] = []
     private var connectionStorage: [Connection] = []
 
+    /// Told about every change, whatever its origin, once the command has applied.
+    ///
+    /// This is how the canvas gets saved: the persistence layer records each effect
+    /// into the document on disk. Only real changes are reported, never no-ops, and
+    /// `replaceAll` reports nothing, because what it loads is already saved.
+    public var onEffects: (([CanvasEffect]) -> Void)?
+
     public init(
         strokes: [Stroke] = [],
         nodes: [Node] = [],
@@ -75,6 +82,12 @@ public final class CanvasCommandExecutor {
     ///     having to remember which path it is on.
     @discardableResult
     public func execute(_ command: CanvasCommand, origin: CommandOrigin) -> [CanvasEffect] {
+        let effects = apply(command)
+        if !effects.isEmpty { onEffects?(effects) }
+        return effects
+    }
+
+    private func apply(_ command: CanvasCommand) -> [CanvasEffect] {
         switch command {
         case .addStroke(let stroke):
             return addStroke(stroke)

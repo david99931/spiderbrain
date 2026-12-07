@@ -837,6 +837,21 @@ public final class MetalInkView: UIView {
         resetRenderState()
     }
 
+    // MARK: - Saving
+
+    /// Show the canvas saved in `store`, and save every change from now on.
+    ///
+    /// Call once, before the user starts drawing. Changes from peers are saved too:
+    /// they pass through the same executor as local ones.
+    public func attach(_ store: CanvasStore) throws {
+        let saved = try store.load()
+        canvas.load(strokes: saved.strokes, nodes: saved.nodes, connections: saved.connections)
+        canvas.onEffects = { [weak store] effects in store?.record(effects) }
+        rebuildCommittedGeometry()
+        needsRedraw = true
+        onNodesChanged?(nodes)
+    }
+
     private func resetRenderState() {
         committedVertices.removeAll()
         renderer.setCommittedGeometry([])

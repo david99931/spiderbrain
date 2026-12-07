@@ -21,12 +21,18 @@ let package = Package(
         .library(name: "InkPrompt", targets: ["InkPrompt"]),
         .library(name: "InkUI", targets: ["InkUI"])
     ],
+    dependencies: [
+        // The saved document is an Automerge CRDT: merges edits from several
+        // devices, saves incrementally, and syncs late joiners. See M4 in the plan
+        // and automerge-spike/SPIKE-RESULTS.md.
+        .package(url: "https://github.com/automerge/automerge-swift", exact: "0.7.2")
+    ],
     targets: [
         // MARK: - Legacy (existing working code, migrating out incrementally)
         // Re-exports InkCore so existing call sites keep compiling unchanged.
         .target(
             name: "SpiderbrainKit",
-            dependencies: ["InkCore", "InkPrompt"],
+            dependencies: ["InkCore", "InkPrompt", "InkPersistence"],
             path: "Sources/SpiderbrainKit"
         ),
 
@@ -60,7 +66,10 @@ let package = Package(
 
         .target(
             name: "InkPersistence",
-            dependencies: ["InkCore"],
+            dependencies: [
+                "InkCore",
+                .product(name: "Automerge", package: "automerge-swift")
+            ],
             path: "Sources/InkPersistence"
         ),
 
@@ -91,6 +100,10 @@ let package = Package(
         .testTarget(
             name: "InkCoreTests",
             dependencies: ["InkCore"]
+        ),
+        .testTarget(
+            name: "InkPersistenceTests",
+            dependencies: ["InkPersistence"]
         )
     ]
 )

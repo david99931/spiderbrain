@@ -1,7 +1,7 @@
 # Spiderbrain — How to Use (current build)
 
 A cheat sheet of everything wired up so far. Prototype state as of the last commit
-(Sep 29, 2026). Nothing is saved yet. Closing the app loses the canvas.
+(Dec 2026). The canvas saves automatically; see §11.
 
 ---
 
@@ -183,9 +183,28 @@ Double-tap a node → highlight words → **Expand**.
 
 ---
 
+## 11. Saving
+
+There's no Save button. Every change is written to disk within a moment of being
+made, and the canvas reopens exactly as you left it.
+
+| | |
+|---|---|
+| What's saved | Strokes in drawing order, nodes (frame, ink, typed text, recognized text), connections. Clear is saved too. |
+| Not saved | Selection, zoom and scroll position, undo history, and handwriting corrections (the 🧠 training data is stored separately). |
+| When | Each change as it happens. Moving or resizing a node is saved once you stop dragging. Going to the background rewrites the file in full, so it opens quickly next time. |
+| Where | `Application Support/Spiderbrain/Canvases/Default/` on each device. The iPad and the Mac each keep their own canvas. |
+| If it fails | A line under the toolbar says "Saving is off" and why. The app keeps working, unsaved. |
+
+The file is an Automerge document, a format built to merge edits made on several
+devices. Linking devices to share one canvas comes in M5.
+
+---
+
 ## Known gaps (as of now)
 
-- **No saving.** Everything is lost on relaunch.
+- **One canvas per device.** There's no document list yet, so you can't open
+  or start a second canvas.
 - **Undo** only removes strokes. It doesn't undo node, connection or move actions.
   To fix in M8 (Undo and semantic zoom). Undo should become command-based and
   cover creating, moving, resizing and deleting nodes and connections, and Clear.
