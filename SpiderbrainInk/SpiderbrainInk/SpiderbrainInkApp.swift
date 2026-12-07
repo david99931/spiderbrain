@@ -7,5 +7,6 @@ struct SpiderbrainInkApp: App {
             ContentView()
                 .statusBarHidden()
         }
+        .commands { CanvasMenuCommands() }
     }
 }

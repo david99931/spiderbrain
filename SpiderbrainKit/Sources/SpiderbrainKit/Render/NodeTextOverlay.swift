@@ -28,6 +28,15 @@ public final class NodeTextOverlay: UIView {
     /// a fragment on its own is usually not a question anyone can answer.
     public var onExpandSelection: ((UUID, String, String) -> Void)?
 
+    /// Called when a node's text starts or stops being edited, so app-level
+    /// shortcuts can step aside while the user is typing.
+    public var onEditingChanged: ((Bool) -> Void)?
+
+    /// The text view the user is typing in, if any.
+    public var editingTextView: UITextView? {
+        textViews.values.first { $0.isFirstResponder }
+    }
+
     /// Font size in world units, so text scales with the canvas the way ink does.
     private static let worldFontSize: Double = 17
 
@@ -90,6 +99,7 @@ public final class NodeTextOverlay: UIView {
         view.isEditable = true
         view.isSelectable = true
         view.becomeFirstResponder()
+        onEditingChanged?(true)
         return true
     }
 
@@ -231,6 +241,7 @@ extension NodeTextOverlay: UITextViewDelegate {
         // Back to inert, so single taps reach the canvas again.
         textView.isEditable = false
         textView.isSelectable = false
+        onEditingChanged?(false)
 
         guard let nodeId = textView.nodeId else { return }
         onTextEdited?(nodeId, textView.text ?? "")

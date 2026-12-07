@@ -10,6 +10,9 @@ struct ContentView: View {
     @State private var stats = MetalInkView.HUDStats()
     @State private var clearToken = 0
     @State private var undoToken = 0
+    @State private var redoToken = 0
+    /// Whether a node's text is being typed into, so the menus can step aside.
+    @State private var isEditingText = false
 
     // M2 prototype: Auto-detection and sidebar state
     // Stroke and node identities, not array positions: these are held across user
@@ -86,6 +89,7 @@ struct ContentView: View {
                         interactionMode: interactionMode,
                         clearToken: clearToken,
                         undoToken: undoToken,
+                        redoToken: redoToken,
                         convertNodeToken: convertNodeToken,
                         convertStrokeId: convertStrokeId,
                         absorbNodeToken: absorbNodeToken,
@@ -174,6 +178,9 @@ struct ContentView: View {
                         },
                         onExpandSelection: { nodeId, selected, fullText in
                             expandSelection(nodeId: nodeId, selected: selected, fullText: fullText)
+                        },
+                        onTextEditingChanged: { editing in
+                            isEditingText = editing
                         }
                     )
                     .id("metal")
@@ -191,6 +198,26 @@ struct ContentView: View {
                 Spacer()
             }
         }
+        .focusedSceneValue(\.canvasMenuActions, menuActions)
+    }
+
+    /// Everything the menu bar can do, handed to `CanvasMenuCommands`.
+    private var menuActions: CanvasMenuActions {
+        CanvasMenuActions(
+            mode: $interactionMode,
+            hasSelection: selectedNodeId != nil || selectedConnectionId != nil,
+            isEditingText: isEditingText,
+            isSidebarShown: sidebarExpanded,
+            isSyncActive: isSyncActive,
+            undo: { undoToken += 1 },
+            redo: { redoToken += 1 },
+            deleteSelection: { deleteSelection() },
+            clearCanvas: { clearToken += 1 },
+            toggleSidebar: {
+                withAnimation(.easeInOut(duration: 0.25)) { sidebarExpanded.toggle() }
+            },
+            toggleSync: { toggleSync() }
+        )
     }
 
     private var controls: some View {
@@ -208,6 +235,11 @@ struct ContentView: View {
 
                 Spacer()
 
+                // Keyboard shortcuts live in the menu bar (CanvasMenuCommands),
+                // not on these buttons, so each is defined exactly once.
+                if selectedNodeId != nil || selectedConnectionId != nil {
+                    Button("Delete", role: .destructive) { deleteSelection() }
+                }
                 Button("Undo") { undoToken += 1 }
                 Button("Clear") { clearToken += 1 }
 
@@ -753,6 +785,18 @@ struct ContentView: View {
 
     // MARK: - Helper Functions
 
+    /// Delete whatever is selected on the canvas: a connection if one is, else a node.
+    /// Connections win because selecting one always clears the node selection.
+    private func deleteSelection() {
+        if selectedConnectionId != nil {
+            deleteConnectionToken += 1
+        } else if let nodeId = selectedNodeId {
+            deleteNodeId = nodeId
+            deleteToken += 1
+            selectedNodeId = nil
+        }
+    }
+
     /// Get icon for recognition source
     private func sourceIcon(for source: RecognizedText.RecognitionSourceData) -> String {
         switch source {
@@ -1133,6 +1177,7 @@ private struct MetalInkCanvas: UIViewRepresentable {
     var interactionMode: MetalInkView.InteractionMode
     var clearToken: Int
     var undoToken: Int
+    var redoToken: Int
     var convertNodeToken: Int
     var convertStrokeId: UUID?
     var absorbNodeToken: Int
@@ -1158,6 +1203,7 @@ private struct MetalInkCanvas: UIViewRepresentable {
     var onNodeSelected: ((UUID?) -> Void)?
     var onConnectionSelected: ((UUID?) -> Void)?
     var onExpandSelection: ((UUID, String, String) -> Void)?
+    var onTextEditingChanged: ((Bool) -> Void)?
 
     func makeUIView(context: Context) -> MetalInkView {
         guard let view = MetalInkView(frame: .zero) else {
@@ -1214,6 +1260,7 @@ private struct MetalInkCanvas: UIViewRepresentable {
 
         context.coordinator.lastClear = clearToken
         context.coordinator.lastUndo = undoToken
+        context.coordinator.lastRedo = redoToken
         context.coordinator.lastConvertNode = convertNodeToken
         context.coordinator.lastDetect = detectToken
         context.coordinator.lastDelete = deleteToken
@@ -1230,6 +1277,7 @@ private struct MetalInkCanvas: UIViewRepresentable {
         // Rebound every update: a closure captured once in `makeUIView` closes
         // over the initial view struct, so its `@State` writes land on a stale copy.
         view.onExpandSelection = onExpandSelection
+        view.onTextEditingChanged = onTextEditingChanged
 
         if context.coordinator.lastClear != clearToken {
             context.coordinator.lastClear = clearToken
@@ -1237,7 +1285,12 @@ private struct MetalInkCanvas: UIViewRepresentable {
         }
         if context.coordinator.lastUndo != undoToken {
             context.coordinator.lastUndo = undoToken
-            view.undoLastStroke()
+            // Undoes typing if a node's text is being edited, else the last stroke.
+            view.undo()
+        }
+        if context.coordinator.lastRedo != redoToken {
+            context.coordinator.lastRedo = redoToken
+            view.redo()
         }
         if context.coordinator.lastConvertNode != convertNodeToken,
            let strokeId = convertStrokeId {
@@ -1314,6 +1367,7 @@ private struct MetalInkCanvas: UIViewRepresentable {
     final class Coordinator {
         var lastClear = 0
         var lastUndo = 0
+        var lastRedo = 0
         var lastConvertNode = 0
         var lastAbsorbNode = 0
         var lastDetect = 0

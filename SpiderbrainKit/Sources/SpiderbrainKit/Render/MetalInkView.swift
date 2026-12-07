@@ -176,6 +176,12 @@ public final class MetalInkView: UIView {
     /// on it. Passes the node, the highlighted phrase, and the node's full text.
     public var onExpandSelection: ((UUID, String, String) -> Void)?
 
+    /// Called when node text editing starts (true) or ends (false).
+    public var onTextEditingChanged: ((Bool) -> Void)?
+
+    /// Whether the user is typing in a node right now.
+    public var isEditingText: Bool { textOverlay.editingTextView != nil }
+
     /// What a touch means right now.
     public enum InteractionMode {
         /// Pencil and pointer draw ink.
@@ -283,6 +289,9 @@ public final class MetalInkView: UIView {
                 fittingBounds: fitted ?? Rect(x: 0, y: 0, width: 0, height: 0)
             )
         }
+        textOverlay.onEditingChanged = { [weak self] editing in
+            self?.onTextEditingChanged?(editing)
+        }
         textOverlay.onExpandSelection = { [weak self] nodeId, selected, full in
             self?.onExpandSelection?(nodeId, selected, full)
         }
@@ -312,6 +321,16 @@ public final class MetalInkView: UIView {
         twoFingerPan.maximumNumberOfTouches = 2
         twoFingerPan.delegate = self
         addGestureRecognizer(twoFingerPan)
+
+        // Trackpad and mouse-wheel scrolling: on a Mac, or an iPad with a trackpad.
+        // Scrolling carries no touches, so this recognizer accepts no touch types
+        // and only ever sees scroll events. It always moves the camera, never a
+        // node: scrolling over a node should not pick it up.
+        let scrollPan = UIPanGestureRecognizer(target: self, action: #selector(handleScroll))
+        scrollPan.allowedScrollTypesMask = .all
+        scrollPan.allowedTouchTypes = []
+        scrollPan.delegate = self
+        addGestureRecognizer(scrollPan)
 
         // Pinch-to-zoom gesture
         let pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch))
@@ -827,6 +846,22 @@ public final class MetalInkView: UIView {
         onNodesChanged?(nodes)
     }
 
+    /// Undo for the Edit menu: the typing if a node's text is being edited,
+    /// otherwise the last stroke on the canvas.
+    public func undo() {
+        if let textView = textOverlay.editingTextView {
+            textView.undoManager?.undo()
+        } else {
+            undoLastStroke()
+        }
+    }
+
+    /// Redo for the Edit menu. Only typing can be redone for now; the canvas
+    /// has no redo until undo becomes command-based (M8).
+    public func redo() {
+        textOverlay.editingTextView?.undoManager?.redo()
+    }
+
     public func undoLastStroke() {
         let effects = canvas.undoLastStroke()
 
@@ -1078,6 +1113,26 @@ public final class MetalInkView: UIView {
         default:
             break
         }
+    }
+
+    /// Two-finger trackpad scroll pans; with ⌘ held it zooms about the pointer.
+    @objc private func handleScroll(_ gesture: UIPanGestureRecognizer) {
+        guard gesture.state == .changed else { return }
+        let translation = gesture.translation(in: self)
+        gesture.setTranslation(.zero, in: self)
+
+        if gesture.modifierFlags.contains(.command) {
+            let location = gesture.location(in: self)
+            let anchor = Vec2(Double(location.x), Double(location.y))
+            let viewSize = Vec2(Double(bounds.width), Double(bounds.height))
+            // Exponential, so equal scroll distances give equal zoom ratios
+            // and scrolling back returns exactly to where you started.
+            let factor = Float(exp(Double(translation.y) * 0.01))
+            camera.zoom(by: factor, anchor: anchor, viewSize: viewSize)
+        } else {
+            camera.pan(by: Vec2(Double(translation.x), Double(translation.y)))
+        }
+        needsRedraw = true
     }
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {

@@ -9,7 +9,7 @@ A cheat sheet of everything wired up so far. Prototype state as of the last comm
 
 Use the segmented control at the top left of the toolbar.
 
-| Mode | iPad | Mac (iPad app on Mac) |
+| Mode | iPad | Mac |
 |---|---|---|
 | ✏️ **Draw** (default) | Apple Pencil draws. Fingers never draw. | Click-drag draws. |
 | ↖️ **Select** | Pencil does nothing. Taps select, double taps edit text. | Clicks select, double clicks edit text, click-drag pans or moves nodes. |
@@ -25,8 +25,8 @@ On the Mac you have to switch to it, because a click can't both draw and select.
 |---|---|---|
 | Pan | One- or two-finger drag on empty space | **Select mode:** click-drag on empty space |
 | Zoom | Pinch, anchored where your fingers are | Trackpad pinch (should work, not yet tested) |
-| Two-finger trackpad scroll | — | **Not supported yet.** Probably does nothing. |
-| Keyboard shortcuts | — | **None yet** |
+| Two-finger trackpad scroll | Pans too, with a Magic Keyboard trackpad | Pans the canvas, in either mode |
+| ⌘ + scroll | Same, with a trackpad | Zooms about the pointer |
 
 Pan and zoom won't start while a stroke is being drawn.
 
@@ -37,8 +37,25 @@ Pan and zoom won't start while a stroke is being drawn.
 | | iPad | Mac |
 |---|---|---|
 | Draw | Pencil, with pressure and tilt, at 120 Hz with prediction | Click-drag in Draw mode. Fixed, even width with no pressure. |
-| Undo | **Undo** button: removes the **last stroke** only | Same button. No ⌘Z yet. |
+| Undo | **Undo** button: removes the **last stroke** only | Same, or **⌘Z** |
 | Clear | **Clear** button: wipes the canvas, and the peer's too if sync is on | Same |
+
+---
+
+## Menu bar and keyboard shortcuts
+
+On the Mac every command is in the menu bar. On an iPad with a keyboard, hold ⌘ to see the
+shortcuts.
+
+| Menu | Command | Shortcut | Notes |
+|---|---|---|---|
+| Edit | Undo Stroke / Undo Typing | ⌘Z | Undoes typing while you're editing a node's text, otherwise the last stroke |
+| Edit | Redo Typing | ⇧⌘Z | Only while editing text. The canvas has no redo yet. |
+| Canvas | Draw / Select | ⌘1 / ⌘2 | A checkmark shows the current mode |
+| Canvas | Delete Selection | ⌘⌫ | Greyed out while typing, so ⌘⌫ deletes text instead |
+| Canvas | Clear Canvas | — | No shortcut on purpose, because Clear can't be undone |
+| Canvas | Start / Stop Sync | — | |
+| View | Show / Hide Sidebar | ⌃⌘S | |
 
 ---
 
@@ -73,7 +90,7 @@ the node that asked.
 | **Resize** proportionally | Select it, then drag the **bottom-right handle** | Same, with the pointer |
 | **Edit text in place** | **Double-tap** the node | **Double-click** the node |
 | **Leave text editing** | Tap the canvas, or switch to Draw mode | Click the canvas, or switch to Draw mode |
-| **Delete** a node | Sidebar → node row → 🗑 | Same. No ⌫ shortcut yet. |
+| **Delete** a node | Select it → **Delete** in the toolbar, or sidebar → 🗑 | Same, or select it and press **⌘⌫** |
 
 ### Sidebar node buttons (☰ → Nodes)
 Each node row has, from top to bottom:
@@ -97,7 +114,7 @@ correction sheet (**Save Correction**), and corrections are saved as training da
 |---|---|---|
 | **Create**: a stroke that **starts inside one node and ends inside another** becomes a connection instead of ink | Draw it with the Pencil | Click-drag it in Draw mode |
 | **Select** (lines take priority over nodes) | Tap the line | Click the line in Select mode |
-| **Delete** | Once selected, sidebar → **Connection Selected → `Delete`** (or **`Cancel`**) | Same |
+| **Delete** | Once selected, **Delete** in the toolbar, or sidebar → **Connection Selected → `Delete`** | Same, or **⌘⌫** |
 
 ---
 
@@ -134,8 +151,8 @@ node text, connections, and Clear.
 **What doesn't:** undo history, selection, the camera position, and anything that
 happened before the peer connected. There's no catch-up yet.
 
-Both devices must be on the **same Wi-Fi**. On the Mac, run the app as the iPad app
-("Designed for iPad" destination).
+Both devices must be on the **same Wi-Fi**. On the Mac, run the **My Mac (Mac Catalyst)**
+destination in Xcode.
 
 ---
 
@@ -170,9 +187,11 @@ Double-tap a node → highlight words → **Expand**.
 
 - **No saving.** Everything is lost on relaunch.
 - **Undo** only removes strokes. It doesn't undo node, connection or move actions.
+  To fix in M8 (Undo and semantic zoom). Undo should become command-based and
+  cover creating, moving, resizing and deleting nodes and connections, and Clear.
 - Shapes are **never auto-promoted**. You always confirm in the sidebar.
 - A late-joining sync peer **doesn't get the existing canvas**.
-- There's no keyboard shortcut set or command palette yet.
-- The Mac is the same iPad app running on the Mac. It isn't a native macOS target.
-  Proper Mac controls (scroll to pan, shortcuts, better mouse ink) come in M3 — see the
-  architecture plan, rev 4.
+- There's no command palette yet.
+- Mouse and trackpad ink is plain: fixed width, no smoothing. Polishing it is deferred
+  to near the end of the roadmap.
+- The Mac app is a Mac Catalyst build: the iPad code compiled as a real Mac app.
