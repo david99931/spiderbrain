@@ -5,6 +5,7 @@ let package = Package(
     name: "SpiderbrainKit",
     platforms: [
         .iOS(.v16),
+        .macCatalyst(.v16),
         .macOS(.v13)
     ],
     products: [

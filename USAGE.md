@@ -1,0 +1,178 @@
+# Spiderbrain — How to Use (current build)
+
+A cheat sheet of everything wired up so far. Prototype state as of the last commit
+(Sep 29, 2026). Nothing is saved yet. Closing the app loses the canvas.
+
+---
+
+## 1. The two modes
+
+Use the segmented control at the top left of the toolbar.
+
+| Mode | iPad | Mac (iPad app on Mac) |
+|---|---|---|
+| ✏️ **Draw** (default) | Apple Pencil draws. Fingers never draw. | Click-drag draws. |
+| ↖️ **Select** | Pencil does nothing. Taps select, double taps edit text. | Clicks select, double clicks edit text, click-drag pans or moves nodes. |
+
+On the iPad you rarely need Select mode, because fingers already select and move things.
+On the Mac you have to switch to it, because a click can't both draw and select.
+
+---
+
+## 2. Canvas navigation
+
+| Action | iPad | Mac |
+|---|---|---|
+| Pan | One- or two-finger drag on empty space | **Select mode:** click-drag on empty space |
+| Zoom | Pinch, anchored where your fingers are | Trackpad pinch (should work, not yet tested) |
+| Two-finger trackpad scroll | — | **Not supported yet.** Probably does nothing. |
+| Keyboard shortcuts | — | **None yet** |
+
+Pan and zoom won't start while a stroke is being drawn.
+
+---
+
+## 3. Drawing
+
+| | iPad | Mac |
+|---|---|---|
+| Draw | Pencil, with pressure and tilt, at 120 Hz with prediction | Click-drag in Draw mode. Fixed, even width with no pressure. |
+| Undo | **Undo** button: removes the **last stroke** only | Same button. No ⌘Z yet. |
+| Clear | **Clear** button: wipes the canvas, and the peer's too if sync is on | Same |
+
+---
+
+## 4. Making nodes
+
+### Draw a closed shape
+1. In Draw mode, draw a loop whose start and end meet, such as a circle or a box.
+   Small loops that look like the letters o, O or 0 are ignored.
+2. It **does not become a node automatically**. Open the sidebar (☰) to see it listed:
+   - **Detected Shapes → `Create`** turns the loop into a node. Any loose strokes
+     inside it are absorbed into the node.
+   - **`✕`** dismisses it, and the ink stays as plain ink.
+3. If the loop was drawn **around existing nodes**, it shows under
+   **Shapes with Nodes** instead:
+   - **`Absorb`** makes a node that swallows the nodes inside.
+   - **`Create Empty`** makes an empty node and leaves the inner nodes alone.
+   - **`✕`** dismisses it.
+
+### Reply nodes (from AI)
+Asking the AI about a node (see §7) creates a **new node with the answer**, connected to
+the node that asked.
+
+---
+
+## 5. Working with nodes
+
+| Action | iPad | Mac (Select mode) |
+|---|---|---|
+| **Select** a node (it highlights orange in the sidebar) | Tap it with a finger | Click it |
+| **Deselect** | Tap empty canvas | Click empty canvas |
+| **Move** a node, with its ink and text | Finger-drag it | Click-drag it |
+| **Resize** proportionally | Select it, then drag the **bottom-right handle** | Same, with the pointer |
+| **Edit text in place** | **Double-tap** the node | **Double-click** the node |
+| **Leave text editing** | Tap the canvas, or switch to Draw mode | Click the canvas, or switch to Draw mode |
+| **Delete** a node | Sidebar → node row → 🗑 | Same. No ⌫ shortcut yet. |
+
+### Sidebar node buttons (☰ → Nodes)
+Each node row has, from top to bottom:
+
+| Icon | Name | Does |
+|---|---|---|
+| ✨ `sparkles` (orange) | **Ask AI** | Sends the node's text to Claude, and the reply becomes a linked node. It's greyed out if the node has no text. Tapping again cancels and restarts the request. |
+| ⌨️ `keyboard` (purple) | **Type text** | Opens a text editor sheet (**Done** / **Cancel**). The node resizes to fit. |
+| 🔍 `text.viewfinder` (green) | **Recognize handwriting** | Runs OCR on the node's ink. The result shows under the node as `"text" 87%`. |
+| 👁 `eye.fill` (blue) | **Absorb strokes** | One-time action: pulls any loose ink lying inside the node into it. |
+| 🗑 `trash` (red) | **Delete** | Removes the node. |
+
+**Fix a bad recognition:** tap the recognized `"text"` line in the row. That opens a
+correction sheet (**Save Correction**), and corrections are saved as training data.
+
+---
+
+## 6. Connections (edges)
+
+| Action | iPad | Mac |
+|---|---|---|
+| **Create**: a stroke that **starts inside one node and ends inside another** becomes a connection instead of ink | Draw it with the Pencil | Click-drag it in Draw mode |
+| **Select** (lines take priority over nodes) | Tap the line | Click the line in Select mode |
+| **Delete** | Once selected, sidebar → **Connection Selected → `Delete`** (or **`Cancel`**) | Same |
+
+---
+
+## 7. AI (Claude)
+
+Model: `claude-haiku-4-5` through the Anthropic API.
+
+| Way to ask | How |
+|---|---|
+| **Whole node** | Sidebar → node row → ✨ |
+| **Just a phrase** | Double-tap a node to edit, **highlight some words**, then pick **Expand** ✨ from the edit menu (next to Cut/Copy/Paste). It asks about that phrase, using the node's full text as context. |
+
+- What gets sent: the node's **typed text** if it has any, otherwise its **recognized
+  handwriting**.
+- While a request runs: a spinner shows on ✨ and "Asking…" appears under the toolbar.
+  Errors also appear there.
+- **Setup:** copy `SpiderbrainInk/SpiderbrainInk/Secrets.example.plist` →
+  `Secrets.plist`, fill in `ANTHROPIC_API_KEY`, and make sure it's added to the
+  app target. Without it you'll see "No API key — check Secrets.plist is in the bundle."
+
+---
+
+## 8. Sync between iPad and Mac
+
+Sidebar (☰) → **Tools**:
+
+| Button | Does |
+|---|---|
+| 📡 **Start Sync** | Starts Bonjour discovery on the local network. It reads **Sync Active (n)** with a green dot once peers connect. Tap again to stop. |
+| 🌐 **Network Test** | A debug sheet that lists available and connected devices, with **Connect**, **Send Test** and **Disconnect**, and a message log. |
+
+**What syncs live:** strokes, deleted strokes, new, moved, resized and deleted nodes,
+node text, connections, and Clear.
+**What doesn't:** undo history, selection, the camera position, and anything that
+happened before the peer connected. There's no catch-up yet.
+
+Both devices must be on the **same Wi-Fi**. On the Mac, run the app as the iPad app
+("Designed for iPad" destination).
+
+---
+
+## 9. Other tools
+
+| Where | What |
+|---|---|
+| ☰ → Tools → 🧠 **Train Custom Model** | Handwriting learning. Shows how many corrections you've collected and offers **Export Training Data** (to the Files app) once there are enough. |
+| Toolbar HUD | Debug stats: `fps`, `cpu` frame time, `strokes`, live `samples`, `predicted`, `corrections`, `verts`. |
+| ☰ badge | Number of detected shapes plus nodes |
+
+---
+
+## 10. Quick recipes
+
+**Make a node and type in it (iPad)**
+Draw a circle → ☰ → Detected Shapes → **Create** → ⌨️ on the new node → type → **Done**.
+
+**Handwrite, then ask AI**
+Draw a box → **Create** → write inside it → 👁 (absorb, if the ink was drawn after) →
+🔍 (recognize) → ✨.
+
+**Link two ideas**
+With two nodes on the canvas, draw a line from inside one to inside the other.
+
+**Expand one phrase**
+Double-tap a node → highlight words → **Expand**.
+
+---
+
+## Known gaps (as of now)
+
+- **No saving.** Everything is lost on relaunch.
+- **Undo** only removes strokes. It doesn't undo node, connection or move actions.
+- Shapes are **never auto-promoted**. You always confirm in the sidebar.
+- A late-joining sync peer **doesn't get the existing canvas**.
+- There's no keyboard shortcut set or command palette yet.
+- The Mac is the same iPad app running on the Mac. It isn't a native macOS target.
+  Proper Mac controls (scroll to pan, shortcuts, better mouse ink) come in M3 — see the
+  architecture plan, rev 4.

@@ -882,8 +882,9 @@ struct ContentView: View {
                 let deviceName: String
 
                 #if targetEnvironment(macCatalyst)
-                // Running on Mac via Catalyst
-                deviceName = "\(Host.current().localizedName ?? "Mac")-Mac"
+                // Running on Mac via Catalyst. `Host` is AppKit-side Foundation and
+                // isn't available here; the process host name is.
+                deviceName = "\(ProcessInfo.processInfo.hostName)-Mac"
                 print("🖥️ Running as Mac Catalyst, using device name: \(deviceName)")
                 #elseif os(iOS)
                 // Native iOS (iPhone/iPad)
