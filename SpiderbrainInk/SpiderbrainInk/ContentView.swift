@@ -255,12 +255,16 @@ struct ContentView: View {
                     systemImage: link.devices.isEmpty ? "person.2" : "person.2.fill"
                 )
                 .foregroundStyle(link.devices.isEmpty ? Color.secondary : Color.green)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
             }
+            .hoverHighlight()
             .help("Shared with nearby devices")
         } else {
             Button { link.setShared(true) } label: {
                 Label("Share", systemImage: "person.badge.plus")
             }
+            .buttonStyle(ToolbarButtonStyle())
             .help("Share this canvas with nearby devices")
         }
     }
@@ -271,6 +275,7 @@ struct ContentView: View {
                 Button(action: onClose) {
                     Label("Library", systemImage: "square.grid.2x2")
                 }
+                .buttonStyle(ToolbarButtonStyle())
                 .help("Back to the library (⇧⌘L)")
 
                 Text(link.title)
@@ -293,11 +298,14 @@ struct ContentView: View {
 
                 // Keyboard shortcuts live in the menu bar (CanvasMenuCommands),
                 // not on these buttons, so each is defined exactly once.
-                if selectedNodeId != nil || selectedConnectionId != nil {
-                    Button("Delete", role: .destructive) { deleteSelection() }
+                Group {
+                    if selectedNodeId != nil || selectedConnectionId != nil {
+                        Button("Delete", role: .destructive) { deleteSelection() }
+                    }
+                    Button("Undo") { undoToken += 1 }
+                    Button("Clear") { clearToken += 1 }
                 }
-                Button("Undo") { undoToken += 1 }
-                Button("Clear") { clearToken += 1 }
+                .buttonStyle(ToolbarButtonStyle())
 
             }
 
@@ -392,6 +400,7 @@ struct ContentView: View {
                                             }
                                             .buttonStyle(.borderedProminent)
                                             .controlSize(.small)
+                                            .hoverHighlight(cornerRadius: 6)
 
                                             Button(action: {
                                                 queuedStrokeIds.removeAll { $0 == strokeId }
@@ -402,6 +411,7 @@ struct ContentView: View {
                                             }
                                             .buttonStyle(.bordered)
                                             .controlSize(.small)
+                                            .hoverHighlight(cornerRadius: 6)
                                         }
                                         .padding(.vertical, 8)
                                         .padding(.horizontal, 12)
@@ -455,6 +465,7 @@ struct ContentView: View {
                                             }
                                             .buttonStyle(.borderedProminent)
                                             .controlSize(.small)
+                                            .hoverHighlight(cornerRadius: 6)
 
                                             Button("Create Empty") {
                                                 convertStrokeId = shape.strokeId
@@ -463,6 +474,7 @@ struct ContentView: View {
                                             }
                                             .buttonStyle(.bordered)
                                             .controlSize(.small)
+                                            .hoverHighlight(cornerRadius: 6)
 
                                             Button(action: {
                                                 shapesWithNodes.remove(at: index)
@@ -473,6 +485,7 @@ struct ContentView: View {
                                             }
                                             .buttonStyle(.bordered)
                                             .controlSize(.small)
+                                            .hoverHighlight(cornerRadius: 6)
                                         }
                                         .padding(.vertical, 8)
                                         .padding(.horizontal, 12)
@@ -505,6 +518,7 @@ struct ContentView: View {
                                         }
                                         .buttonStyle(.bordered)
                                         .controlSize(.small)
+                                        .hoverHighlight(cornerRadius: 6)
                                     }
                                 }
                                 .padding(16)
@@ -601,6 +615,7 @@ struct ContentView: View {
                                                 }
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
+                                                .hoverHighlight(cornerRadius: 6)
                                                 .disabled(node.promptText == nil)
 
                                                 Button(action: {
@@ -615,6 +630,7 @@ struct ContentView: View {
                                                 }
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
+                                                .hoverHighlight(cornerRadius: 6)
 
                                                 // Text recognition button
                                                 Button(action: {
@@ -627,6 +643,7 @@ struct ContentView: View {
                                                 }
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
+                                                .hoverHighlight(cornerRadius: 6)
 
                                                 // Detect button (absorb strokes)
                                                 Button(action: {
@@ -639,6 +656,7 @@ struct ContentView: View {
                                                 }
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
+                                                .hoverHighlight(cornerRadius: 6)
 
                                                 // Delete button
                                                 Button(action: {
@@ -651,6 +669,7 @@ struct ContentView: View {
                                                 }
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
+                                                .hoverHighlight(cornerRadius: 6)
                                             }
                                         }
                                         .padding(.vertical, 8)
@@ -695,6 +714,7 @@ struct ContentView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                                 }
                                 .buttonStyle(.plain)
+                                .hoverHighlight()
 
                             }
                             .padding(16)
@@ -732,11 +752,16 @@ struct ContentView: View {
                                 .offset(y: -8)
                         }
                     }
+                    .frame(minWidth: 48, minHeight: 48)
+                    // The whole square is clickable, not only the three bars.
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
+                .hoverHighlight()
                 .background(.regularMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .shadow(color: .black.opacity(0.1), radius: 4)
+                .help(sidebarExpanded ? "Hide the sidebar (⌃⌘S)" : "Show the sidebar (⌃⌘S)")
 
                 Spacer()
             }
