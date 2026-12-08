@@ -8,7 +8,8 @@ import SpiderbrainKit
 struct ContentView: View {
     /// The canvas being edited, opened from the library.
     let store: CanvasStore
-    let title: String
+    /// Sharing, and the title, which a linked device can change.
+    @ObservedObject var link: LinkSession
     /// Back to the library. The library writes the canvas out in full on close.
     let onClose: () -> Void
 
@@ -49,7 +50,6 @@ struct ContentView: View {
     @State private var setTextToken = 0
     @State private var pendingText: (nodeId: UUID, text: String, fitting: Rect)? = nil
     @State private var showingMLTraining = false
-    @State private var showingNetworkTest = false
 
     /// The most recent reply, shown under the toolbar.
     ///
@@ -66,11 +66,6 @@ struct ContentView: View {
 
     /// In-flight requests by node, so a second tap can cancel the first.
     @State private var promptTasks: [UUID: Task<Void, Never>] = [:]
-
-    // Sync state
-    @StateObject private var syncCoordinator = SyncCoordinator()
-    @State private var isSyncActive = false
-    @State private var connectedPeers: [PeerDevice] = []
 
     /// A node whose text is being edited in the sheet.
     struct TextEditingNode: Identifiable {
@@ -113,7 +108,7 @@ struct ContentView: View {
                         setTextToken: setTextToken,
                         pendingReply: pendingReply,
                         addReplyToken: addReplyToken,
-                        syncCoordinator: syncCoordinator,
+                        link: link,
                         store: store,
                         onSaveError: { message in latestReply = message },
                         onStats: { stats = $0 },
@@ -216,11 +211,6 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
             compactSavedCanvas()
         }
-        // Linking is per canvas: leaving this one must not carry the link over to
-        // the next canvas opened.
-        .onDisappear {
-            if isSyncActive { syncCoordinator.stopSync() }
-        }
     }
 
     /// Everything the menu bar can do, handed to `CanvasMenuCommands`.
@@ -230,7 +220,7 @@ struct ContentView: View {
             hasSelection: selectedNodeId != nil || selectedConnectionId != nil,
             isEditingText: isEditingText,
             isSidebarShown: sidebarExpanded,
-            isSyncActive: isSyncActive,
+            isShared: link.isShared,
             undo: { undoToken += 1 },
             redo: { redoToken += 1 },
             deleteSelection: { deleteSelection() },
@@ -238,8 +228,41 @@ struct ContentView: View {
             toggleSidebar: {
                 withAnimation(.easeInOut(duration: 0.25)) { sidebarExpanded.toggle() }
             },
-            toggleSync: { toggleSync() }
+            toggleShared: { link.setShared(!link.isShared) }
         )
+    }
+
+    /// Share this canvas with nearby devices, or see who it's linked with.
+    @ViewBuilder
+    private var shareControl: some View {
+        if link.isShared {
+            Menu {
+                if link.devices.isEmpty {
+                    Text("Shared · waiting for nearby devices")
+                } else {
+                    Section("Linked with") {
+                        ForEach(link.devices, id: \.self) { Text($0) }
+                    }
+                }
+                if let failure = link.failure { Text(failure) }
+                Divider()
+                Button(role: .destructive) { link.setShared(false) } label: {
+                    Label("Stop Sharing on This Device", systemImage: "person.2.slash")
+                }
+            } label: {
+                Label(
+                    link.devices.isEmpty ? "Shared" : "\(link.devices.count) linked",
+                    systemImage: link.devices.isEmpty ? "person.2" : "person.2.fill"
+                )
+                .foregroundStyle(link.devices.isEmpty ? Color.secondary : Color.green)
+            }
+            .help("Shared with nearby devices")
+        } else {
+            Button { link.setShared(true) } label: {
+                Label("Share", systemImage: "person.badge.plus")
+            }
+            .help("Share this canvas with nearby devices")
+        }
     }
 
     private var controls: some View {
@@ -250,9 +273,11 @@ struct ContentView: View {
                 }
                 .help("Back to the library (⇧⌘L)")
 
-                Text(title)
+                Text(link.title)
                     .font(.headline)
                     .lineLimit(1)
+
+                shareControl
 
                 // Draw or select. An explicit mode rather than a gesture: on a Mac
                 // a click is claimed as the start of a stroke before any tap
@@ -671,57 +696,6 @@ struct ContentView: View {
                                 }
                                 .buttonStyle(.plain)
 
-                                // Network Test
-                                Button(action: {
-                                    showingNetworkTest = true
-                                }) {
-                                    HStack {
-                                        Image(systemName: "network")
-                                            .font(.caption)
-                                            .foregroundStyle(.green)
-
-                                        Text("Network Test")
-                                            .font(.caption)
-
-                                        Spacer()
-
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .padding(.vertical, 8)
-                                    .padding(.horizontal, 12)
-                                    .background(Color.secondary.opacity(0.1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                }
-                                .buttonStyle(.plain)
-
-                                // Canvas Sync
-                                Button(action: {
-                                    toggleSync()
-                                }) {
-                                    HStack {
-                                        Image(systemName: isSyncActive ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
-                                            .font(.caption)
-                                            .foregroundStyle(isSyncActive ? .green : .gray)
-
-                                        Text(isSyncActive ? "Sync Active (\(syncCoordinator.connectedPeers.count))" : "Start Sync")
-                                            .font(.caption)
-
-                                        Spacer()
-
-                                        if isSyncActive {
-                                            Circle()
-                                                .fill(Color.green)
-                                                .frame(width: 8, height: 8)
-                                        }
-                                    }
-                                    .padding(.vertical, 8)
-                                    .padding(.horizontal, 12)
-                                    .background(Color.secondary.opacity(0.1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                }
-                                .buttonStyle(.plain)
                             }
                             .padding(16)
                         }
@@ -809,9 +783,6 @@ struct ContentView: View {
         .sheet(isPresented: $showingMLTraining) {
             MLTrainingView()
         }
-        .sheet(isPresented: $showingNetworkTest) {
-            NetworkTestView()
-        }
     }
 
     // MARK: - Helper Functions
@@ -896,7 +867,7 @@ struct ContentView: View {
         refreshTrigger += 1
     }
 
-    // MARK: - Canvas Sync
+    // MARK: - Prompts
 
     /// Ask the model about a node's full contents.
     private func promptNode(_ node: Node) {
@@ -950,260 +921,6 @@ struct ContentView: View {
         }
     }
 
-    private func toggleSync() {
-        if isSyncActive {
-            // Stop sync
-            syncCoordinator.stopSync()
-            isSyncActive = false
-        } else {
-            // Start sync
-            do {
-                let deviceName: String
-
-                #if targetEnvironment(macCatalyst)
-                // Running on Mac via Catalyst. `Host` is AppKit-side Foundation and
-                // isn't available here; the process host name is.
-                deviceName = "\(ProcessInfo.processInfo.hostName)-Mac"
-                print("🖥️ Running as Mac Catalyst, using device name: \(deviceName)")
-                #elseif os(iOS)
-                // Native iOS (iPhone/iPad)
-                // Check if running on Mac (even if compiled for iOS)
-                if ProcessInfo.processInfo.isiOSAppOnMac {
-                    // Get Mac name - use environment or fallback
-                    let machineName = ProcessInfo.processInfo.hostName
-                    deviceName = "\(machineName)-Mac"
-                    print("🖥️ Running iOS app on Mac, using device name: \(deviceName)")
-                } else {
-                    deviceName = "\(UIDevice.current.name)-iOS"
-                    print("📱 Running on native iOS, using device name: \(deviceName)")
-                }
-                #elseif os(macOS)
-                // Native macOS
-                deviceName = "\(Host.current().localizedName ?? "Mac")-Mac"
-                print("🖥️ Running on native macOS, using device name: \(deviceName)")
-                #endif
-
-                try syncCoordinator.startSync(deviceName: deviceName)
-                isSyncActive = true
-                print("✅ Canvas sync started")
-            } catch {
-                print("❌ Failed to start sync: \(error)")
-            }
-        }
-    }
-}
-
-// MARK: - Sync Coordinator
-
-class SyncCoordinator: ObservableObject {
-    @Published var receivedDrawing: PKDrawing? = nil
-    @Published var receivedDrawingToken = 0
-    @Published var connectedPeers: [PeerDevice] = []
-    @Published var receivedStrokes: [Stroke] = []
-    @Published var receivedStrokesToken = 0
-
-    var canvasSyncManager: CanvasSyncManager?
-    var metalSyncManager: MetalStrokeSyncManager?
-    weak var metalView: MetalInkView?
-
-    func startSync(deviceName: String) throws {
-        let transport = BonjourTransport()
-
-        // Start PencilKit sync (for reference)
-        let canvasManager = CanvasSyncManager(transport: transport)
-        canvasManager.delegate = self
-        self.canvasSyncManager = canvasManager
-
-        // Start Metal sync
-        let metalManager = MetalStrokeSyncManager(transport: transport)
-        metalManager.delegate = self
-        self.metalSyncManager = metalManager
-
-        try metalManager.startSync(deviceName: deviceName)
-    }
-
-    func stopSync() {
-        canvasSyncManager?.stopSync()
-        canvasSyncManager = nil
-        metalSyncManager?.stopSync()
-        metalSyncManager = nil
-        connectedPeers = []
-    }
-
-    func sendStroke(_ stroke: Stroke) {
-        metalSyncManager?.sendStroke(stroke)
-    }
-
-    func deleteStroke(id: UUID) {
-        metalSyncManager?.deleteStroke(id: id)
-    }
-
-    func sendNode(_ node: Node) {
-        metalSyncManager?.sendNode(node)
-    }
-
-    func sendNodeWithStrokeDeletions(_ node: Node, deletedStrokeIds: [UUID]) {
-        metalSyncManager?.sendNodeWithStrokeDeletions(node, deletedStrokeIds: deletedStrokeIds)
-    }
-
-    func updateNode(_ node: Node) {
-        metalSyncManager?.updateNode(node)
-    }
-
-    func deleteNode(id: UUID) {
-        metalSyncManager?.deleteNode(id: id)
-    }
-
-    func sendConnection(_ connection: Connection) {
-        metalSyncManager?.sendConnection(connection)
-    }
-
-    func deleteConnection(id: UUID) {
-        metalSyncManager?.deleteConnection(id: id)
-    }
-
-    func clearCanvas() {
-        metalSyncManager?.clearCanvas()
-    }
-}
-
-extension SyncCoordinator: CanvasSyncDelegate {
-    func canvasSync(_ manager: CanvasSyncManager, didDiscoverPeer peer: PeerDevice) {
-        print("👋 Discovered peer: \(peer.name)")
-    }
-
-    func canvasSync(_ manager: CanvasSyncManager, didLosePeer peer: PeerDevice) {
-        print("👋 Lost peer: \(peer.name)")
-    }
-
-    func canvasSync(_ manager: CanvasSyncManager, didConnectToPeer peer: PeerDevice) {
-        DispatchQueue.main.async {
-            self.connectedPeers.append(peer)
-        }
-        print("✅ Connected to peer: \(peer.name)")
-    }
-
-    func canvasSync(_ manager: CanvasSyncManager, didDisconnectFromPeer peer: PeerDevice) {
-        DispatchQueue.main.async {
-            self.connectedPeers.removeAll { $0.id == peer.id }
-        }
-        print("🔌 Disconnected from peer: \(peer.name)")
-    }
-
-    func canvasSync(_ manager: CanvasSyncManager, didReceiveDrawing drawing: PKDrawing, from peer: PeerDevice) {
-        print("📥 Received drawing from \(peer.name)")
-        DispatchQueue.main.async {
-            self.receivedDrawing = drawing
-            self.receivedDrawingToken += 1
-        }
-    }
-
-    func canvasSync(_ manager: CanvasSyncManager, didEncounterError error: Error) {
-        print("❌ Sync error: \(error)")
-    }
-}
-
-extension SyncCoordinator: MetalStrokeSyncDelegate {
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didDiscoverPeer peer: PeerDevice) {
-        print("👋 Metal: Discovered peer: \(peer.name)")
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didLosePeer peer: PeerDevice) {
-        print("👋 Metal: Lost peer: \(peer.name)")
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didConnectToPeer peer: PeerDevice) {
-        DispatchQueue.main.async {
-            if !self.connectedPeers.contains(where: { $0.id == peer.id }) {
-                self.connectedPeers.append(peer)
-            }
-        }
-        print("✅ Metal: Connected to peer: \(peer.name)")
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didDisconnectFromPeer peer: PeerDevice) {
-        DispatchQueue.main.async {
-            self.connectedPeers.removeAll { $0.id == peer.id }
-        }
-        print("🔌 Metal: Disconnected from peer: \(peer.name)")
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didReceiveStroke stroke: Stroke, from peer: PeerDevice) {
-        print("📥 Metal: Received stroke from \(peer.name)")
-        DispatchQueue.main.async {
-            // Add the received stroke to the Metal view
-            self.metalView?.addReceivedStroke(stroke)
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didDeleteStroke id: UUID, from peer: PeerDevice) {
-        print("🗑 Metal: Delete stroke \(id) from \(peer.name)")
-        DispatchQueue.main.async {
-            self.metalView?.deleteReceivedStroke(id: id)
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didReceiveNode node: Node, from peer: PeerDevice) {
-        print("📥 Metal: Received node \(node.id) from \(peer.name)")
-        DispatchQueue.main.async {
-            self.metalView?.addReceivedNode(node)
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didReceiveNodeWithStrokeDeletions node: Node, deletedStrokeIds: [UUID], from peer: PeerDevice) {
-        print("📥 Metal: Received node \(node.id) with \(deletedStrokeIds.count) stroke deletions from \(peer.name)")
-        DispatchQueue.main.async {
-            // Delete the strokes first
-            for strokeId in deletedStrokeIds {
-                self.metalView?.deleteReceivedStroke(id: strokeId)
-            }
-            // Then add the node
-            self.metalView?.addReceivedNode(node)
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didUpdateNode node: Node, from peer: PeerDevice) {
-        print("📥 Metal: Received node update \(node.id) from \(peer.name)")
-        DispatchQueue.main.async {
-            self.metalView?.updateReceivedNode(node)
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didDeleteNode id: UUID, from peer: PeerDevice) {
-        print("🗑 Metal: Received node deletion \(id) from \(peer.name)")
-        DispatchQueue.main.async {
-            self.metalView?.deleteReceivedNode(id: id)
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didReceiveConnection connection: Connection, from peer: PeerDevice) {
-        print("📥 Metal: Received connection \(connection.id) from \(connection.from) to \(connection.to) from \(peer.name)")
-        DispatchQueue.main.async {
-            self.metalView?.addReceivedConnection(connection)
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didDeleteConnection id: UUID, from peer: PeerDevice) {
-        print("🗑 Metal: Received connection deletion \(id) from \(peer.name)")
-        DispatchQueue.main.async {
-            self.metalView?.deleteReceivedConnection(id: id)
-        }
-    }
-
-    func metalStrokeSyncDidClearCanvas(_ manager: MetalStrokeSyncManager, from peer: PeerDevice) {
-        print("🗑 Metal: Received canvas clear from \(peer.name)")
-        DispatchQueue.main.async {
-            self.metalView?.clearReceivedCanvas()
-        }
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didReceiveFullSync strokes: [Stroke], from peer: PeerDevice) {
-        print("📥 Metal: Received full sync with \(strokes.count) strokes from \(peer.name)")
-    }
-
-    func metalStrokeSync(_ manager: MetalStrokeSyncManager, didEncounterError error: Error) {
-        print("❌ Metal sync error: \(error)")
-    }
 }
 
 // MARK: - Bridges
@@ -1229,7 +946,7 @@ private struct MetalInkCanvas: UIViewRepresentable {
     var setTextToken: Int
     var pendingReply: (sourceId: UUID, text: String, size: Vec2)?
     var addReplyToken: Int
-    var syncCoordinator: SyncCoordinator
+    var link: LinkSession
     var store: CanvasStore?
     var onSaveError: (String) -> Void
     var onStats: (MetalInkView.HUDStats) -> Void
@@ -1253,47 +970,10 @@ private struct MetalInkCanvas: UIViewRepresentable {
         view.onNodeSelected = onNodeSelected
         view.onConnectionSelected = onConnectionSelected
 
-        // Set up sync callbacks
-        view.onStrokeCommitted = { stroke in
-            syncCoordinator.sendStroke(stroke)
-        }
-
-        view.onStrokeDeleted = { strokeId in
-            syncCoordinator.deleteStroke(id: strokeId)
-        }
-
-        view.onNodeCreated = { node in
-            syncCoordinator.sendNode(node)
-        }
-
-        view.onNodeCreatedWithStrokeDeletions = { node, deletedStrokeIds in
-            syncCoordinator.sendNodeWithStrokeDeletions(node, deletedStrokeIds: deletedStrokeIds)
-        }
-
-        view.onNodeUpdated = { node in
-            syncCoordinator.updateNode(node)
-        }
-
-        view.onNodeDeleted = { id in
-            syncCoordinator.deleteNode(id: id)
-        }
-
-        view.onConnectionCreated = { connection in
-            syncCoordinator.sendConnection(connection)
-        }
-
-        view.onConnectionDeleted = { id in
-            syncCoordinator.deleteConnection(id: id)
-        }
-
-        view.onCanvasCleared = {
-            syncCoordinator.clearCanvas()
-        }
-
         view.onExpandSelection = onExpandSelection
 
-        // Store reference for receiving strokes and nodes
-        syncCoordinator.metalView = view
+        // A linked device's edits are merged into the store; the view redraws.
+        link.onRemoteChange = { [weak view] in view?.showLinkedChanges() }
 
         // Open the saved canvas. If that fails the app still works, unsaved,
         // and says so rather than silently losing the user's work later.

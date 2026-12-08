@@ -20,11 +20,12 @@ final class LibraryModel: ObservableObject {
     @Published var prompt: NamePrompt?
     @Published var pendingDeletion: Deletion?
     @Published var errorMessage: String?
+    @Published var showingJoin = false
 
     struct OpenCanvas: Identifiable {
         let id: UUID
         let store: CanvasStore
-        let title: String
+        let link: LinkSession
     }
 
     enum NamePrompt: Identifiable {
@@ -100,8 +101,14 @@ final class LibraryModel: ObservableObject {
         guard let library else { return }
         do {
             let store = try library.open(id)
-            let title = library.canvas(withId: id)?.title ?? "Untitled"
-            openCanvas = OpenCanvas(id: id, store: store, title: title)
+            let entry = library.canvas(withId: id)
+            let link = LinkSession(
+                store: store, title: entry?.title ?? "Untitled", isShared: entry?.isShared ?? false
+            )
+            link.onSharedChanged = { [weak self] shared in
+                self?.attempt { try $0.setShared(canvas: id, shared) }
+            }
+            openCanvas = OpenCanvas(id: id, store: store, link: link)
         } catch {
             errorMessage = "Couldn't open that canvas: \(error.localizedDescription)"
         }
@@ -110,8 +117,21 @@ final class LibraryModel: ObservableObject {
     func closeCanvas() {
         guard let open = openCanvas else { return }
         openCanvas = nil
+        open.link.close()
         library?.close(open.id)
         objectWillChange.send()
+    }
+
+    // MARK: - Joining
+
+    func hasCanvas(_ id: UUID) -> Bool { library?.canvas(withId: id) != nil }
+
+    /// Add a canvas fetched from a nearby device to the folder being viewed, and
+    /// open it. Returns whether that worked.
+    func addJoined(_ joined: JoiningCanvas) -> Bool {
+        guard let added = attempt({ try $0.addJoined(joined, in: currentFolderId) }) else { return false }
+        open(added.id)
+        return true
     }
 
     func move(canvas id: UUID, to folderId: UUID?) {

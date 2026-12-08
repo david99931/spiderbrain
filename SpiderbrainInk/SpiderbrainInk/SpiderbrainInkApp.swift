@@ -21,7 +21,7 @@ struct AppRootView: View {
     var body: some View {
         Group {
             if let open = model.openCanvas {
-                ContentView(store: open.store, title: open.title, onClose: { model.closeCanvas() })
+                ContentView(store: open.store, link: open.link, onClose: { model.closeCanvas() })
                     .id(open.id)   // a fresh canvas view per canvas, never reused
             } else {
                 LibraryView(model: model)

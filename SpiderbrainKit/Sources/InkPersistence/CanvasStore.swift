@@ -1,4 +1,5 @@
 import Foundation
+import Automerge
 import InkCore
 
 /// Saves a canvas to disk as you work, and opens it again on launch.
@@ -109,6 +110,37 @@ public final class CanvasStore {
         }
     }
 
+    /// Called after this device's own changes reach the document: a linked
+    /// canvas uses it to send them to peers.
+    public var onLocalChange: (() -> Void)?
+
+    // MARK: - Syncing
+
+    /// The next Automerge sync message for one peer, or nil if that peer is
+    /// up to date as far as `peer` knows. Each peer needs its own `PeerSyncState`.
+    public func syncMessage(for peer: PeerSyncState) -> Data? {
+        document.doc.generateSyncMessage(state: peer.state)
+    }
+
+    /// Merge a peer's sync message, and save what it brought.
+    ///
+    /// - Returns: whether the canvas changed, so the view knows to redraw.
+    public func receiveSyncMessage(_ message: Data, from peer: PeerSyncState) throws -> Bool {
+        flush()   // anything still held goes in first, so it merges like any other edit
+        let before = document.doc.heads()
+        try document.doc.receiveSyncMessage(state: peer.state, message: message)
+        guard document.doc.heads() != before else { return false }
+        appendNewChanges()
+        changesWritten += 1
+        return true
+    }
+
+    /// The canvas as it stands now, merged changes included.
+    public func currentSnapshot() throws -> CanvasDocument.Snapshot {
+        flush()
+        return try document.snapshot()
+    }
+
     /// How many batches of changes this store has written since it was opened.
     /// The library uses it to tell whether a canvas was modified.
     public private(set) var changesWritten = 0
@@ -121,6 +153,7 @@ public final class CanvasStore {
             document.commit("rename")
             appendNewChanges()
             changesWritten += 1
+            onLocalChange?()
         } catch {
             lastError = error
         }
@@ -180,6 +213,7 @@ public final class CanvasStore {
             document.commit()
             appendNewChanges()
             changesWritten += 1
+            onLocalChange?()
         } catch {
             lastError = error
         }

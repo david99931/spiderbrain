@@ -23,6 +23,10 @@ public struct LibraryCanvas: Codable, Identifiable, Equatable {
     public let created: Date
     public var modified: Date
     public var lastOpened: Date?
+    /// Linked with other devices. Optional so indexes from before linking load.
+    public var shared: Bool? = nil
+
+    public var isShared: Bool { shared ?? false }
 }
 
 public enum LibraryError: Error, Equatable, LocalizedError {
@@ -30,6 +34,7 @@ public enum LibraryError: Error, Equatable, LocalizedError {
     case unknownCanvas
     case unknownFolder
     case folderInsideItself
+    case canvasNotReceived
 
     public var errorDescription: String? {
         switch self {
@@ -37,6 +42,7 @@ public enum LibraryError: Error, Equatable, LocalizedError {
         case .unknownCanvas: return "That canvas no longer exists."
         case .unknownFolder: return "That folder no longer exists."
         case .folderInsideItself: return "A folder can't go inside itself."
+        case .canvasNotReceived: return "The canvas hasn't arrived from the other device yet."
         }
     }
 }
@@ -193,6 +199,47 @@ public final class CanvasLibrary {
         try? FileManager.default.removeItem(at: directory(for: id))
         canvases.removeAll { $0.id == id }
         try saveIndex()
+    }
+
+    /// Mark a canvas as linked, so it connects to nearby devices whenever it's
+    /// open. Turning it off only stops this device linking; copies elsewhere stay.
+    public func setShared(canvas id: UUID, _ shared: Bool) throws {
+        guard let index = canvases.firstIndex(where: { $0.id == id }) else { throw LibraryError.unknownCanvas }
+        canvases[index].shared = shared
+        try saveIndex()
+    }
+
+    /// Add a canvas received from another device.
+    ///
+    /// If this device already has it, nothing is copied: the existing canvas is
+    /// returned, and syncing it once it's open brings it up to date.
+    @discardableResult
+    public func addJoined(_ joining: JoiningCanvas, in folderId: UUID? = nil) throws -> LibraryCanvas {
+        guard joining.isReady else { throw LibraryError.canvasNotReceived }
+        let id = joining.canvasId
+        if let index = canvases.firstIndex(where: { $0.id == id }) {
+            canvases[index].shared = true
+            try saveIndex()
+            return canvases[index]
+        }
+        if let folderId, folder(withId: folderId) == nil { throw LibraryError.unknownFolder }
+
+        let dir = directory(for: id)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try joining.save().write(to: dir.appendingPathComponent("canvas.automerge"), options: .atomic)
+        let store = try CanvasStore(directory: dir, identity: identity)
+        _ = try store.load()
+        try store.compact()       // keep this author joining the members list
+        store.waitForWrites()
+
+        let now = Date()
+        let entry = LibraryCanvas(
+            id: id, title: (try? store.document.title) ?? "Shared canvas", folderId: folderId,
+            created: now, modified: now, lastOpened: nil, shared: true
+        )
+        canvases.append(entry)
+        try saveIndex()
+        return entry
     }
 
     /// File a canvas in a folder, or at the top level with `nil`.

@@ -11,14 +11,14 @@ struct CanvasMenuActions {
     var hasSelection: Bool
     var isEditingText: Bool
     var isSidebarShown: Bool
-    var isSyncActive: Bool
+    var isShared: Bool
 
     var undo: () -> Void
     var redo: () -> Void
     var deleteSelection: () -> Void
     var clearCanvas: () -> Void
     var toggleSidebar: () -> Void
-    var toggleSync: () -> Void
+    var toggleShared: () -> Void
 }
 
 private struct CanvasMenuActionsKey: FocusedValueKey {
@@ -77,8 +77,8 @@ struct CanvasMenuCommands: Commands {
 
             Divider()
 
-            Button(actions?.isSyncActive == true ? "Stop Sync" : "Start Sync") {
-                actions?.toggleSync()
+            Button(actions?.isShared == true ? "Stop Sharing" : "Share with Nearby Devices") {
+                actions?.toggleShared()
             }
             .disabled(actions == nil)
         }

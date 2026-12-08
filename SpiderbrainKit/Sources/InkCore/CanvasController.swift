@@ -74,11 +74,6 @@ public final class CanvasController {
         canvas.execute(.clearCanvas, origin: .local)
     }
 
-    /// Wipe the canvas because a peer did.
-    public func applyReceivedClear() -> [CanvasEffect] {
-        canvas.execute(.clearCanvas, origin: .remote)
-    }
-
     // MARK: - Node creation
 
     /// Turn a closed stroke into an empty node, swallowing any strokes inside it.
@@ -310,39 +305,6 @@ public final class CanvasController {
 
     public func disconnect(id: UUID) -> [CanvasEffect] {
         canvas.execute(.disconnect(id: id), origin: .local)
-    }
-
-    // MARK: - Applying peer changes
-    //
-    // Everything below arrives from another device. It is applied with
-    // `.remote` origin so it is never echoed back.
-
-    public func applyReceivedStroke(_ stroke: Stroke) -> [CanvasEffect] {
-        canvas.execute(.addStroke(stroke), origin: .remote)
-    }
-
-    public func applyReceivedStrokeDeletion(id: UUID) -> [CanvasEffect] {
-        canvas.execute(.deleteStrokes(ids: [id]), origin: .remote)
-    }
-
-    public func applyReceivedNode(_ node: Node) -> [CanvasEffect] {
-        canvas.execute(.createNode(node, consumingStrokes: []), origin: .remote)
-    }
-
-    public func applyReceivedNodeUpdate(_ node: Node) -> [CanvasEffect] {
-        canvas.execute(.updateNode(node), origin: .remote)
-    }
-
-    public func applyReceivedNodeDeletion(id: UUID) -> [CanvasEffect] {
-        canvas.execute(.deleteNode(id: id, returningStrokes: false), origin: .remote)
-    }
-
-    public func applyReceivedConnection(_ connection: Connection) -> [CanvasEffect] {
-        canvas.execute(.connect(from: connection.from, to: connection.to), origin: .remote)
-    }
-
-    public func applyReceivedConnectionDeletion(id: UUID) -> [CanvasEffect] {
-        canvas.execute(.disconnect(id: id), origin: .remote)
     }
 
     // MARK: - Helpers

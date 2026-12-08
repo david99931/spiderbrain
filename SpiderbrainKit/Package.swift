@@ -104,6 +104,12 @@ let package = Package(
         .testTarget(
             name: "InkPersistenceTests",
             dependencies: ["InkPersistence"]
+        ),
+        // Linking over real Bonjour on this machine: two devices played by one
+        // process. Needs local network access.
+        .testTarget(
+            name: "LinkTests",
+            dependencies: ["SpiderbrainKit"]
         )
     ]
 )

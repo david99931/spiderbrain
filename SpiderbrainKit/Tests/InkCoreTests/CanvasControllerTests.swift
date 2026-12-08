@@ -201,40 +201,4 @@ final class CanvasControllerTests: XCTestCase {
 
         XCTAssertEqual(controller.node(withId: target.id)?.recognizedText?.text, "hello")
     }
-
-    // MARK: - Peer changes
-
-    func testReceivedStrokeIsStoredOnce() {
-        let controller = CanvasController()
-        let stroke = dot(at: Vec2(0, 0))
-
-        _ = controller.applyReceivedStroke(stroke)
-        let second = controller.applyReceivedStroke(stroke)
-
-        XCTAssertTrue(second.isEmpty, "a stroke arriving twice lands once")
-        XCTAssertEqual(controller.strokes.count, 1)
-    }
-
-    func testReceivedNodeDeletionDropsItsEdges() {
-        let a = node(at: Vec2(100, 100))
-        let b = node(at: Vec2(300, 300))
-        let controller = CanvasController(canvas: CanvasCommandExecutor(nodes: [a, b]))
-        _ = controller.connect(from: a.id, to: b.id)
-
-        _ = controller.applyReceivedNodeDeletion(id: a.id)
-
-        XCTAssertTrue(controller.connections.isEmpty)
-    }
-
-    /// An edge whose endpoints have not arrived yet cannot be drawn, so it is
-    /// dropped rather than stored dangling.
-    func testReceivedConnectionNeedsBothEndpoints() {
-        let a = node(at: Vec2(100, 100))
-        let controller = CanvasController(canvas: CanvasCommandExecutor(nodes: [a]))
-
-        let effects = controller.applyReceivedConnection(Connection(from: a.id, to: UUID()))
-
-        XCTAssertTrue(effects.isEmpty)
-        XCTAssertTrue(controller.connections.isEmpty)
-    }
 }

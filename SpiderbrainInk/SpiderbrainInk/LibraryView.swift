@@ -58,6 +58,9 @@ private struct LibraryGrid: View {
         .navigationTitle(title)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                Button { model.showingJoin = true } label: {
+                    Label("Join Nearby", systemImage: "person.2.wave.2")
+                }
                 if folderId == nil {
                     Button { model.prompt = .newFolder } label: {
                         Label("New Folder", systemImage: "folder.badge.plus")
@@ -69,6 +72,7 @@ private struct LibraryGrid: View {
             }
         }
         .modifier(LibraryPrompts(model: model))
+        .sheet(isPresented: $model.showingJoin) { JoinNearbyView(model: model) }
     }
 
     private var emptyState: some View {
@@ -79,6 +83,7 @@ private struct LibraryGrid: View {
         } actions: {
             Button("New Canvas") { model.newCanvas() }
                 .buttonStyle(.borderedProminent)
+            Button("Join a Nearby Canvas") { model.showingJoin = true }
         }
         .padding(.top, 80)
     }
@@ -138,6 +143,16 @@ private struct CanvasTile: View {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.08))
+                }
+                .overlay(alignment: .topTrailing) {
+                    if canvas.isShared {
+                        Image(systemName: "person.2.fill")
+                            .font(.caption)
+                            .padding(6)
+                            .background(.thinMaterial, in: Capsule())
+                            .padding(8)
+                            .accessibilityLabel("Shared")
+                    }
                 }
                 .aspectRatio(4 / 3, contentMode: .fit)
             Text(canvas.title)

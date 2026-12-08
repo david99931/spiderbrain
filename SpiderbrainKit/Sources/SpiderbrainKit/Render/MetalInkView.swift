@@ -40,37 +40,6 @@ public final class MetalInkView: UIView {
     /// of its own; the properties below are read-only views of the controller's.
     private let canvas = CanvasController()
 
-    /// Announce a set of effects to peers in an order they can apply.
-    ///
-    /// Ordering is decided by `CanvasSyncPlanner`, not here: a peer rejects an edge
-    /// whose endpoints it has not seen and never retries, so nodes must precede the
-    /// edges naming them. Routing every broadcast through the planner makes that
-    /// structural rather than something each call site has to remember.
-    private func broadcast(_ effects: [CanvasEffect]) {
-        for intent in CanvasSyncPlanner.plan(for: effects) {
-            switch intent {
-            case .strokeAdded(let stroke):
-                onStrokeCommitted?(stroke)
-            case .strokeDeleted(let id):
-                onStrokeDeleted?(id)
-            case .nodeCreated(let node):
-                onNodeCreated?(node)
-            case .nodeCreatedConsumingStrokes(let node, let deletedStrokeIds):
-                onNodeCreatedWithStrokeDeletions?(node, deletedStrokeIds)
-            case .nodeUpdated(let node):
-                onNodeUpdated?(node)
-            case .nodeDeleted(let id):
-                onNodeDeleted?(id)
-            case .connectionCreated(let connection):
-                onConnectionCreated?(connection)
-            case .connectionDeleted(let id):
-                onConnectionDeleted?(id)
-            case .canvasCleared:
-                onCanvasCleared?()
-            }
-        }
-    }
-
     /// Read-only views. Mutate by calling an operation on the controller.
     private var strokes: [Stroke] { canvas.strokes }
     private var nodes: [Node] { canvas.nodes }
@@ -144,33 +113,6 @@ public final class MetalInkView: UIView {
 
     /// M2 prototype: Callback when nodes change (for UI refresh).
     public var onNodesChanged: (([Node]) -> Void)?
-
-    /// Callback when a stroke is committed (for sync).
-    public var onStrokeCommitted: ((Stroke) -> Void)?
-
-    /// Callback when a stroke is deleted (for sync).
-    public var onStrokeDeleted: ((UUID) -> Void)?
-
-    /// Callback when a node is created (for sync).
-    public var onNodeCreated: ((Node) -> Void)?
-
-    /// Callback when a node is created with stroke deletions (for sync).
-    public var onNodeCreatedWithStrokeDeletions: ((Node, [UUID]) -> Void)?
-
-    /// Callback when a node is updated (for sync).
-    public var onNodeUpdated: ((Node) -> Void)?
-
-    /// Callback when a node is deleted (for sync).
-    public var onNodeDeleted: ((UUID) -> Void)?
-
-    /// Callback when a connection is created (for sync).
-    public var onConnectionCreated: ((Connection) -> Void)?
-
-    /// Callback when a connection is deleted (for sync).
-    public var onConnectionDeleted: ((UUID) -> Void)?
-
-    /// Callback when the canvas is cleared (for sync).
-    public var onCanvasCleared: (() -> Void)?
 
     /// Callback when the user highlights part of a node's text and asks to expand
     /// on it. Passes the node, the highlighted phrase, and the node's full text.
@@ -499,11 +441,8 @@ public final class MetalInkView: UIView {
                 resizeAnchorPoint = nil
                 onNodesChanged?(nodes)  // Notify UI
 
-                // Notify sync if a node was resized
-                if let selectedId = selectedNodeId,
-                   let node = nodes.first(where: { $0.id == selectedId }) {
-                    onNodeUpdated?(node)
-                }
+                // Let go: save the resize now, which also sends it to linked devices.
+                store?.flush()
 
                 needsRedraw = true
             }
@@ -574,7 +513,7 @@ public final class MetalInkView: UIView {
 
         // Normal stroke creation (not a connection)
         let stroke = Stroke(points: worldPoints, style: style)
-        broadcast(canvas.addStroke(stroke))
+        _ = canvas.addStroke(stroke)
 
         // Append this stroke's geometry to the committed buffer rather than
         // re-tessellating every stroke. M2 replaces this with tile rasterisation.
@@ -621,7 +560,6 @@ public final class MetalInkView: UIView {
         let effects = canvas.convertStrokeToNode(strokeId: strokeId)
         guard !effects.isEmpty else { return }
 
-        broadcast(effects)
         rebuildCommittedGeometry()
         needsRedraw = true
         onNodesChanged?(nodes)
@@ -631,7 +569,6 @@ public final class MetalInkView: UIView {
         let effects = canvas.convertStrokeToNodeWithAbsorb(strokeId: strokeId)
         guard !effects.isEmpty else { return }
 
-        broadcast(effects)
         rebuildCommittedGeometry()
         needsRedraw = true
         onNodesChanged?(nodes)
@@ -667,7 +604,6 @@ public final class MetalInkView: UIView {
         let effects = canvas.detectStrokesInNode(nodeId: nodeId)
 
         if !effects.isEmpty {
-            broadcast(effects)
             rebuildCommittedGeometry()
             needsRedraw = true
         }
@@ -704,7 +640,7 @@ public final class MetalInkView: UIView {
                 confidence: confidence,
                 source: sourceData
             )
-            broadcast(canvas.applyRecognizedText(recognized, toNodeId: nodeId))
+            _ = canvas.applyRecognizedText(recognized, toNodeId: nodeId)
             onNodesChanged?(nodes)
 
         case .failure(let error):
@@ -725,7 +661,6 @@ public final class MetalInkView: UIView {
         )
         guard !effects.isEmpty else { return }
 
-        broadcast(effects)
         rebuildCommittedGeometry()
         needsRedraw = true
         onNodesChanged?(nodes)
@@ -740,7 +675,6 @@ public final class MetalInkView: UIView {
         let effects = canvas.addReply(text, answering: sourceId, size: size)
         guard !effects.isEmpty else { return }
 
-        broadcast(effects)
         rebuildCommittedGeometry()
         needsRedraw = true
         onNodesChanged?(nodes)
@@ -752,7 +686,6 @@ public final class MetalInkView: UIView {
         let effects = canvas.deleteNode(id: nodeId)
         guard !effects.isEmpty else { return }
 
-        broadcast(effects)
 
         // Rebuild geometry
         rebuildCommittedGeometry()
@@ -825,15 +758,7 @@ public final class MetalInkView: UIView {
     }
 
     public func clear() {
-        // Announced as one `canvasCleared` message rather than a deletion per item,
-        // so a peer cannot end up half-cleared if the connection drops midway.
-        broadcast(canvas.clear())
-        resetRenderState()
-    }
-
-    /// Wipe the canvas because a peer did. Not re-announced.
-    public func clearReceivedCanvas() {
-        _ = canvas.applyReceivedClear()
+        _ = canvas.clear()
         resetRenderState()
     }
 
@@ -841,12 +766,56 @@ public final class MetalInkView: UIView {
 
     /// Show the canvas saved in `store`, and save every change from now on.
     ///
-    /// Call once, before the user starts drawing. Changes from peers are saved too:
-    /// they pass through the same executor as local ones.
+    /// Call once, before the user starts drawing.
     public func attach(_ store: CanvasStore) throws {
         let saved = try store.load()
         canvas.load(strokes: saved.strokes, nodes: saved.nodes, connections: saved.connections)
         canvas.onEffects = { [weak store] effects in store?.record(effects) }
+        self.store = store
+        rebuildCommittedGeometry()
+        needsRedraw = true
+        onNodesChanged?(nodes)
+    }
+
+    private weak var store: CanvasStore?
+
+    // MARK: - Linked changes
+
+    /// A linked device's edits were merged into the canvas: show them.
+    ///
+    /// The merged document is the truth, so the canvas is reloaded from it, not
+    /// patched. Loading reports no effects, so nothing is saved or sent back.
+    ///
+    /// Waits while the user is mid-gesture (dragging or resizing a node, or typing
+    /// in one): reloading would swap the node out from under their hand. Their
+    /// gesture is saved as usual, merges like any other edit, and the reload
+    /// happens on the next frame after they let go.
+    public func showLinkedChanges() {
+        remoteChangesWaiting = true
+        applyLinkedChangesIfIdle()
+    }
+
+    private var remoteChangesWaiting = false
+
+    private var isMidGesture: Bool {
+        draggingNodeIndex != nil || activeResizeHandle || textOverlay.editingTextView != nil
+    }
+
+    private func applyLinkedChangesIfIdle() {
+        guard remoteChangesWaiting, !isMidGesture, let store else { return }
+        remoteChangesWaiting = false
+        do {
+            let merged = try store.currentSnapshot()
+            canvas.load(strokes: merged.strokes, nodes: merged.nodes, connections: merged.connections)
+        } catch {
+            print("❌ Couldn't show linked changes: \(error)")
+            return
+        }
+        if let id = selectedNodeId, canvas.node(withId: id) == nil { selectedNodeId = nil; onNodeSelected?(nil) }
+        if let id = selectedConnectionId, !connections.contains(where: { $0.id == id }) {
+            selectedConnectionId = nil
+            onConnectionSelected?(nil)
+        }
         rebuildCommittedGeometry()
         needsRedraw = true
         onNodesChanged?(nodes)
@@ -880,95 +849,7 @@ public final class MetalInkView: UIView {
     public func undoLastStroke() {
         let effects = canvas.undoLastStroke()
 
-        // The executor reports only strokes that were really there, so an undo on
-        // an empty canvas broadcasts nothing.
-        broadcast(effects)
-
         // Rebuild from the surviving strokes
-        rebuildCommittedGeometry()
-        needsRedraw = true
-    }
-
-    /// Add a stroke received from a peer (for sync).
-    public func addReceivedStroke(_ stroke: Stroke) {
-        // The executor is idempotent by stroke id, so duplicates arriving over
-        // multiple peer connections are dropped here rather than at each call site.
-        let effects = canvas.applyReceivedStroke(stroke)
-        guard !effects.isEmpty else {
-            print("⚠️ addReceivedStroke: ignoring duplicate stroke \(stroke.id)")
-            return
-        }
-        // Rebuild geometry to include the new stroke
-        rebuildCommittedGeometry()
-        needsRedraw = true
-    }
-
-    /// Delete a stroke received from a peer (for sync).
-    public func deleteReceivedStroke(id: UUID) {
-        let effects = canvas.applyReceivedStrokeDeletion(id: id)
-        guard !effects.isEmpty else {
-            print("⚠️ deleteReceivedStroke: stroke \(id) not found in \(strokes.count) strokes")
-            return
-        }
-        print("✅ deleteReceivedStroke: deleted stroke \(id)")
-        rebuildCommittedGeometry()
-        needsRedraw = true
-    }
-
-    /// Add a node received from a peer (for sync).
-    ///
-    /// Edges arrive as their own messages rather than being reconstructed from the
-    /// node, so there is nothing to reconcile here.
-    public func addReceivedNode(_ node: Node) {
-        let effects = canvas.applyReceivedNode(node)
-        guard !effects.isEmpty else { return }
-
-        onNodesChanged?(nodes)
-        rebuildCommittedGeometry()
-        needsRedraw = true
-    }
-
-    /// Update a node received from a peer (for sync).
-    public func updateReceivedNode(_ node: Node) {
-        let effects = canvas.applyReceivedNodeUpdate(node)
-        guard !effects.isEmpty else { return }
-
-        onNodesChanged?(nodes)
-        rebuildCommittedGeometry()
-        needsRedraw = true
-    }
-
-    /// Delete a node received from a peer (for sync).
-    ///
-    /// The executor drops any edges touching the node, so a peer deleting a node
-    /// cleans up its arrows without a separate message.
-    public func deleteReceivedNode(id: UUID) {
-        let effects = canvas.applyReceivedNodeDeletion(id: id)
-        guard !effects.isEmpty else { return }
-
-        onNodesChanged?(nodes)
-        rebuildCommittedGeometry()
-        needsRedraw = true
-    }
-
-    /// Add a connection received from a peer (for sync).
-    ///
-    /// Dropped if either endpoint is missing, since the arrow would have nothing to
-    /// draw between. Nothing retries a dropped edge, so senders must announce a node
-    /// before any edge that points at it.
-    public func addReceivedConnection(_ connection: Connection) {
-        let effects = canvas.applyReceivedConnection(connection)
-        guard !effects.isEmpty else { return }
-
-        rebuildCommittedGeometry()
-        needsRedraw = true
-    }
-
-    /// Delete a connection received from a peer (for sync).
-    public func deleteReceivedConnection(id: UUID) {
-        let effects = canvas.applyReceivedConnectionDeletion(id: id)
-        guard !effects.isEmpty else { return }
-
         rebuildCommittedGeometry()
         needsRedraw = true
     }
@@ -982,7 +863,6 @@ public final class MetalInkView: UIView {
         let effects = canvas.connect(from: sourceId, to: targetId)
         guard !effects.isEmpty else { return false }
 
-        broadcast(effects)
 
         return true
     }
@@ -997,7 +877,6 @@ public final class MetalInkView: UIView {
             selectedConnectionId = nil
         }
 
-        broadcast(effects)
 
         // Rebuild geometry to remove the arrow
         rebuildCommittedGeometry()
@@ -1017,6 +896,7 @@ public final class MetalInkView: UIView {
     // MARK: - Frame
 
     @objc private func step(_ link: CADisplayLink) {
+        if remoteChangesWaiting { applyLinkedChangesIfIdle() }
         if lastFrameTimestamp > 0 {
             let delta = link.timestamp - lastFrameTimestamp
             if delta > 0 {
@@ -1116,13 +996,9 @@ public final class MetalInkView: UIView {
             }
 
         case .ended, .cancelled:
-            // Announce the drag once, on release, rather than every frame.
-            // Read back by id: the index may no longer point where it did.
-            if let nodeIndex = draggingNodeIndex,
-               nodeIndex < nodes.count,
-               let moved = canvas.node(withId: nodes[nodeIndex].id) {
-                onNodeUpdated?(moved)
-            }
+            // Let go: save the move now rather than after the usual pause, so
+            // linked devices see it straight away.
+            if draggingNodeIndex != nil { store?.flush() }
             draggingNodeIndex = nil
 
         default:

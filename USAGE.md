@@ -38,7 +38,7 @@ Pan and zoom won't start while a stroke is being drawn.
 |---|---|---|
 | Draw | Pencil, with pressure and tilt, at 120 Hz with prediction | Click-drag in Draw mode. Fixed, even width with no pressure. |
 | Undo | **Undo** button: removes the **last stroke** only | Same, or **⌘Z** |
-| Clear | **Clear** button: wipes the canvas, and the peer's too if sync is on | Same |
+| Clear | **Clear** button: wipes the canvas, on linked devices too if it's shared | Same |
 
 ---
 
@@ -54,7 +54,7 @@ shortcuts.
 | Canvas | Draw / Select | ⌘1 / ⌘2 | A checkmark shows the current mode |
 | Canvas | Delete Selection | ⌘⌫ | Greyed out while typing, so ⌘⌫ deletes text instead |
 | Canvas | Clear Canvas | — | No shortcut on purpose, because Clear can't be undone |
-| Canvas | Start / Stop Sync | — | |
+| Canvas | Share with Nearby Devices / Stop Sharing | — | |
 | View | Show / Hide Sidebar | ⌃⌘S | |
 
 ---
@@ -137,22 +137,35 @@ Model: `claude-haiku-4-5` through the Anthropic API.
 
 ---
 
-## 8. Sync between iPad and Mac
+## 8. Sharing a canvas between devices
 
-Sidebar (☰) → **Tools**:
+Any canvas can be shared with nearby devices: the iPad and the Mac, or anyone else's
+device running Spiderbrain. Each device keeps its own full copy, saved locally, and
+works on it whether or not the others are around.
 
-| Button | Does |
-|---|---|
-| 📡 **Start Sync** | Starts Bonjour discovery on the local network. It reads **Sync Active (n)** with a green dot once peers connect. Tap again to stop. |
-| 🌐 **Network Test** | A debug sheet that lists available and connected devices, with **Connect**, **Send Test** and **Disconnect**, and a message log. |
+| Action | iPad | Mac |
+|---|---|---|
+| **Share** the open canvas | **Share** (👤+) next to the canvas title | Same, or **Canvas → Share with Nearby Devices** |
+| **Join** a canvas shared nearby | Library → **Join Nearby** (👥 at top right) → tap the canvas | Same |
+| **See who's linked** | Tap **Shared** / **n linked** next to the title | Click it |
+| **Stop sharing** on this device | That menu → **Stop Sharing on This Device** | Same, or **Canvas → Stop Sharing** |
 
-**What syncs live:** strokes, deleted strokes, new, moved, resized and deleted nodes,
-node text, connections, and Clear.
-**What doesn't:** undo history, selection, the camera position, and anything that
-happened before the peer connected. There's no catch-up yet.
-
-Both devices must be on the **same Wi-Fi**. On the Mac, run the **My Mac (Mac Catalyst)**
-destination in Xcode.
+- **Shared canvases link by themselves.** Whenever two devices both have the same shared
+  canvas open, they find each other and connect, with no button to press. The control
+  turns green and says **1 linked**.
+- **Edits show up live** while linked: strokes and nodes as soon as they're made, and
+  moves and resizes when you let go.
+- **Working apart is fine.** Edit on each device while they're apart. Next time both have
+  the canvas open, the edits merge, and nothing is lost on either side. If both edited
+  the same node, a move from one device and a text edit from the other both survive.
+- **Joining needs the other device to have the canvas open**, shared. The canvas lands in
+  whichever library folder you're looking at, with a 👥 badge on its tile.
+- **Rename the canvas** (library → right-click/long-press → Rename), and it renames for
+  everyone it's shared with. Folders stay personal.
+- **Stop Sharing** only stops this device linking. Copies on other devices stay, and
+  so does yours.
+- Devices need the **same Wi-Fi**, or to be near each other (Apple's peer-to-peer Wi-Fi).
+  The first time, iPadOS asks for **Local Network** permission: allow it.
 
 ---
 
@@ -197,7 +210,7 @@ made, and the canvas reopens exactly as you left it.
 | If it fails | A line under the toolbar says "Saving is off" and why. The app keeps working, unsaved. |
 
 The file is an Automerge document, a format built to merge edits made on several
-devices. Linking devices to share one canvas comes in M5.
+devices. That's what makes sharing a canvas work (§8).
 
 ---
 
@@ -231,14 +244,15 @@ The app opens to your library: every canvas on this device, and the folders they
 - **One window.** The Mac app runs a single window; New Window is replaced by
   New Canvas.
 - **No thumbnails yet.** Library tiles show an icon, not a preview of the canvas.
-- **Sync is per open canvas and still the old kind.** "Start Sync" links whatever
-  canvas each device has open, even if they're different canvases. Proper sharing of
-  one canvas comes in M5b.
+- **Anyone nearby can join a shared canvas.** There's no invite or approval step yet,
+  so only share on networks you trust.
+- **Linking is local only.** Devices must be near each other; syncing over the
+  internet (an always-on copy) comes later.
+- **Strokes appear when the pen lifts**, not while they're being drawn.
 - **Undo** only removes strokes. It doesn't undo node, connection or move actions.
   To fix in M8 (Undo and semantic zoom). Undo should become command-based and
   cover creating, moving, resizing and deleting nodes and connections, and Clear.
 - Shapes are **never auto-promoted**. You always confirm in the sidebar.
-- A late-joining sync peer **doesn't get the existing canvas**.
 - There's no command palette yet.
 - Mouse and trackpad ink is plain: fixed width, no smoothing. Polishing it is deferred
   to near the end of the roadmap.

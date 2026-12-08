@@ -57,33 +57,6 @@ final class ReplyNodeTests: XCTestCase {
         XCTAssertEqual(executor.nodes.count, 2)
     }
 
-    // MARK: - Ordering over the wire
-
-    /// The node must be announced before the edge that names it: a peer drops an
-    /// edge whose endpoints it has not seen, and nothing retries.
-    func testReplyNodeIsAnnouncedBeforeItsEdge() {
-        let source = node()
-        let executor = CanvasCommandExecutor(nodes: [source])
-        let reply = node(at: Vec2(400, 100))
-
-        let effects = executor.execute(.createNodeLinked(reply, from: source.id), origin: .local)
-        let intents = CanvasSyncPlanner.plan(for: effects)
-
-        let nodeIndex = intents.firstIndex {
-            if case .nodeCreated(let n) = $0 { return n.id == reply.id }
-            if case .nodeCreatedConsumingStrokes(let n, _) = $0 { return n.id == reply.id }
-            return false
-        }
-        let edgeIndex = intents.firstIndex {
-            if case .connectionCreated = $0 { return true }
-            return false
-        }
-
-        XCTAssertNotNil(nodeIndex)
-        XCTAssertNotNil(edgeIndex)
-        XCTAssertLessThan(nodeIndex!, edgeIndex!)
-    }
-
     // MARK: - addReply
 
     func testAddReplyStoresTheTextInANewNode() {
