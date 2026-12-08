@@ -14,6 +14,8 @@ import InkCore
 ///
 ///     ROOT
 ///     ├─ format       Int   schema version
+///     ├─ id           String  permanent canvas id: what linking syncs by
+///     ├─ title        String  shared: renaming renames it for everyone
 ///     ├─ members      Map   authorId → display name  (multi-user seam)
 ///     ├─ strokes      Map   strokeId → Bytes (StrokeCodec, carries drawing order)
 ///     ├─ nodes        Map   nodeId → Map
@@ -31,7 +33,8 @@ import InkCore
 /// while apart; both still sort the same way, which is all z-order needs.
 public final class CanvasDocument {
 
-    public static let formatVersion: Int64 = 1
+    /// 2 added `id` and `title`. Version 1 canvases are upgraded on open.
+    public static let formatVersion: Int64 = 2
 
     public let doc: Document
 
@@ -52,10 +55,17 @@ public final class CanvasDocument {
     /// Only the device that *creates* a canvas may call this. A device receiving an
     /// existing canvas must load or sync it instead: if two devices each create the
     /// top-level maps, merging keeps one set and silently hides the other's content.
-    public init(newCanvasBy authorId: UUID, authorName: String) throws {
+    public init(
+        newCanvasBy authorId: UUID,
+        authorName: String,
+        id: UUID = UUID(),
+        title: String = "Untitled"
+    ) throws {
         self.doc = Document()
         self.authorId = authorId
         try doc.put(obj: .ROOT, key: "format", value: .Int(Self.formatVersion))
+        try doc.put(obj: .ROOT, key: "id", value: .String(id.uuidString))
+        try doc.put(obj: .ROOT, key: "title", value: .String(title))
         for key in ["members", "strokes", "nodes", "connections"] {
             _ = try doc.putObject(obj: .ROOT, key: key, ty: .Map)
         }
@@ -76,12 +86,44 @@ public final class CanvasDocument {
         guard format <= Self.formatVersion else {
             throw Corrupt(reason: "saved by a newer version of Spiderbrain (format \(format))")
         }
+        if format < 2 {
+            // Version 1 canvases predate the library and were never shared, so
+            // giving one an id here can't conflict with another device's copy.
+            try doc.put(obj: .ROOT, key: "id", value: .String(UUID().uuidString))
+            try doc.put(obj: .ROOT, key: "title", value: .String("My Canvas"))
+            try doc.put(obj: .ROOT, key: "format", value: .Int(Self.formatVersion))
+            commit("upgrade to format 2")
+        }
+        guard (try? canvasId) != nil else { throw Corrupt(reason: "canvas has no id") }
         // Join the members list if this author is new to the canvas.
         let members = try map("members")
         if try doc.get(obj: members, key: authorId.uuidString) == nil {
             try doc.put(obj: members, key: authorId.uuidString, value: .String(authorName))
             commit("join canvas")
         }
+    }
+
+    // MARK: - Identity
+
+    /// The canvas's permanent id, the same on every device that has a copy.
+    public var canvasId: UUID {
+        get throws {
+            guard case .Scalar(.String(let raw))? = try doc.get(obj: .ROOT, key: "id"),
+                  let id = UUID(uuidString: raw) else { throw Corrupt(reason: "canvas has no id") }
+            return id
+        }
+    }
+
+    public var title: String {
+        get throws {
+            if case .Scalar(.String(let title))? = try doc.get(obj: .ROOT, key: "title") { return title }
+            return "Untitled"
+        }
+    }
+
+    /// Rename the canvas. Does not commit; call `commit` after.
+    public func setTitle(_ title: String) throws {
+        try doc.put(obj: .ROOT, key: "title", value: .String(title))
     }
 
     // MARK: - Reading

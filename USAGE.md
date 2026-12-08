@@ -1,7 +1,7 @@
 # Spiderbrain — How to Use (current build)
 
 A cheat sheet of everything wired up so far. Prototype state as of the last commit
-(Dec 2026). The canvas saves automatically; see §11.
+(Dec 2026). Canvases save automatically (§11) and live in a library (§12).
 
 ---
 
@@ -193,7 +193,7 @@ made, and the canvas reopens exactly as you left it.
 | What's saved | Strokes in drawing order, nodes (frame, ink, typed text, recognized text), connections. Clear is saved too. |
 | Not saved | Selection, zoom and scroll position, undo history, and handwriting corrections (the 🧠 training data is stored separately). |
 | When | Each change as it happens. Moving or resizing a node is saved once you stop dragging. Going to the background rewrites the file in full, so it opens quickly next time. |
-| Where | `Application Support/Spiderbrain/Canvases/Default/` on each device. The iPad and the Mac each keep their own canvas. |
+| Where | `Application Support/Spiderbrain/Canvases/<canvas id>/` on each device, one folder per canvas. `library.json` next to it holds your folders. |
 | If it fails | A line under the toolbar says "Saving is off" and why. The app keeps working, unsaved. |
 
 The file is an Automerge document, a format built to merge edits made on several
@@ -201,10 +201,39 @@ devices. Linking devices to share one canvas comes in M5.
 
 ---
 
+## 12. Library
+
+The app opens to your library: every canvas on this device, and the folders they're in.
+
+| Action | iPad | Mac |
+|---|---|---|
+| **New canvas** | ✏️ button, top right. It opens straight away as "Untitled". | Same, or **⌘N** (works from inside a canvas too) |
+| **Open** a canvas | Tap it | Click it |
+| **Back to the library** | **Library** button, top left of the canvas | Same, or **⇧⌘L** |
+| **Rename** a canvas | Long-press → Rename | Right-click → Rename |
+| **Move** a canvas to a folder | Long-press → Move to → pick a folder (or "Library" for none) | Right-click → Move to |
+| **Delete** a canvas | Long-press → Delete, then confirm. **Can't be undone.** | Right-click → Delete |
+| **New folder** | 📁+ button, top right (top level only) | Same, or **⇧⌘N** |
+| **Open** a folder | Tap it; back arrow to return | Click it |
+| **Rename / delete** a folder | Long-press it | Right-click it |
+
+- **Deleting a folder never deletes canvases.** Its canvases move back to the top level.
+- **The title belongs to the canvas.** Once a canvas is shared (M5b), renaming it renames
+  it for everyone. Folders are yours only: each person files a shared canvas wherever
+  they like.
+- **Folders are one level deep** for now: no folders inside folders.
+- The canvas from before the library came with you, as **"My Canvas"**.
+
+---
+
 ## Known gaps (as of now)
 
-- **One canvas per device.** There's no document list yet, so you can't open
-  or start a second canvas.
+- **One window.** The Mac app runs a single window; New Window is replaced by
+  New Canvas.
+- **No thumbnails yet.** Library tiles show an icon, not a preview of the canvas.
+- **Sync is per open canvas and still the old kind.** "Start Sync" links whatever
+  canvas each device has open, even if they're different canvases. Proper sharing of
+  one canvas comes in M5b.
 - **Undo** only removes strokes. It doesn't undo node, connection or move actions.
   To fix in M8 (Undo and semantic zoom). Undo should become command-based and
   cover creating, moving, resizing and deleting nodes and connections, and Clear.

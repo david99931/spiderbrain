@@ -92,3 +92,49 @@ struct CanvasMenuCommands: Commands {
         }
     }
 }
+
+// MARK: - Library
+
+/// What the File menu can do, published by `AppRootView`. A nil action greys
+/// its item out: New Folder only applies in the library, Back to Library only
+/// in a canvas.
+struct LibraryMenuActions {
+    var newCanvas: () -> Void
+    var newFolder: (() -> Void)?
+    var backToLibrary: (() -> Void)?
+}
+
+private struct LibraryMenuActionsKey: FocusedValueKey {
+    typealias Value = LibraryMenuActions
+}
+
+extension FocusedValues {
+    var libraryMenuActions: LibraryMenuActions? {
+        get { self[LibraryMenuActionsKey.self] }
+        set { self[LibraryMenuActionsKey.self] = newValue }
+    }
+}
+
+struct LibraryMenuCommands: Commands {
+    @FocusedValue(\.libraryMenuActions) private var actions
+
+    var body: some Commands {
+        // Replaces the stock New Window: the app runs one window, and ⌘N means a
+        // new canvas, as in every document app.
+        CommandGroup(replacing: .newItem) {
+            Button("New Canvas") { actions?.newCanvas() }
+                .keyboardShortcut("n", modifiers: .command)
+                .disabled(actions == nil)
+
+            Button("New Folder") { actions?.newFolder?() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(actions?.newFolder == nil)
+
+            Divider()
+
+            Button("Back to Library") { actions?.backToLibrary?() }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(actions?.backToLibrary == nil)
+        }
+    }
+}

@@ -5,24 +5,13 @@ import SpiderbrainKit
 /// M1's whole job: draw on both surfaces and decide whether the custom renderer
 /// holds up against PencilKit. Switch between them mid-sentence - the difference,
 /// if there is one, shows up in the pen-to-ink gap, not in a screenshot.
-/// The canvas this app saves to, opened once per launch.
-///
-/// Shared rather than per window: two windows each writing and compacting their own
-/// copy of the same files would overwrite each other's changes.
-enum SavedCanvas {
-    static let opened: Result<CanvasStore, Error> = Result {
-        try CanvasStore(directory: CanvasStore.defaultDirectory())
-    }
-
-    static var store: CanvasStore? { try? opened.get() }
-
-    /// Write everything out in full. Cheap to call; safe to call often.
-    static func compact() {
-        do { try store?.compact() } catch { print("❌ Couldn't compact the saved canvas: \(error)") }
-    }
-}
-
 struct ContentView: View {
+    /// The canvas being edited, opened from the library.
+    let store: CanvasStore
+    let title: String
+    /// Back to the library. The library writes the canvas out in full on close.
+    let onClose: () -> Void
+
     @Environment(\.scenePhase) private var scenePhase
     @State private var interactionMode: MetalInkView.InteractionMode = .draw
     @State private var stats = MetalInkView.HUDStats()
@@ -125,7 +114,7 @@ struct ContentView: View {
                         pendingReply: pendingReply,
                         addReplyToken: addReplyToken,
                         syncCoordinator: syncCoordinator,
-                        store: SavedCanvas.store,
+                        store: store,
                         onSaveError: { message in latestReply = message },
                         onStats: { stats = $0 },
                         onNodesUpdate: { _ in
@@ -219,18 +208,18 @@ struct ContentView: View {
             }
         }
         .focusedSceneValue(\.canvasMenuActions, menuActions)
-        .onAppear {
-            if case .failure(let error) = SavedCanvas.opened {
-                latestReply = "Saving is off — couldn't open the saved canvas: \(error.localizedDescription)"
-            }
-        }
         // Each change is already on disk within a moment of being made. Leaving the
         // app rewrites the file in full, so the next launch opens quickly.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { SavedCanvas.compact() }
+            if phase == .background { compactSavedCanvas() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
-            SavedCanvas.compact()
+            compactSavedCanvas()
+        }
+        // Linking is per canvas: leaving this one must not carry the link over to
+        // the next canvas opened.
+        .onDisappear {
+            if isSyncActive { syncCoordinator.stopSync() }
         }
     }
 
@@ -256,6 +245,15 @@ struct ContentView: View {
     private var controls: some View {
         VStack(spacing: 10) {
             HStack(spacing: 14) {
+                Button(action: onClose) {
+                    Label("Library", systemImage: "square.grid.2x2")
+                }
+                .help("Back to the library (⇧⌘L)")
+
+                Text(title)
+                    .font(.headline)
+                    .lineLimit(1)
+
                 // Draw or select. An explicit mode rather than a gesture: on a Mac
                 // a click is claimed as the start of a stroke before any tap
                 // recognizer runs, so drawing and selecting cannot share one.
@@ -817,6 +815,10 @@ struct ContentView: View {
     }
 
     // MARK: - Helper Functions
+
+    private func compactSavedCanvas() {
+        do { try store.compact() } catch { print("❌ Couldn't compact the saved canvas: \(error)") }
+    }
 
     /// Delete whatever is selected on the canvas: a connection if one is, else a node.
     /// Connections win because selecting one always clears the node selection.

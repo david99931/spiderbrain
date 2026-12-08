@@ -45,7 +45,16 @@ public final class CanvasStore {
     // MARK: - Opening
 
     /// Open the canvas in `directory`, or start a new one there if it's empty.
-    public init(directory: URL, identity: AuthorIdentity = .current) throws {
+    ///
+    /// - Parameters:
+    ///   - newCanvasId: the id to give the canvas if one is created here.
+    ///   - newTitle: likewise its title.
+    public init(
+        directory: URL,
+        identity: AuthorIdentity = .current,
+        newCanvasId: UUID = UUID(),
+        newTitle: String = "Untitled"
+    ) throws {
         self.directory = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
@@ -59,16 +68,10 @@ public final class CanvasStore {
             }
             document = try CanvasDocument(data: data, authorId: identity.id, authorName: identity.name)
         } else {
-            document = try CanvasDocument(newCanvasBy: identity.id, authorName: identity.name)
+            document = try CanvasDocument(
+                newCanvasBy: identity.id, authorName: identity.name, id: newCanvasId, title: newTitle
+            )
         }
-    }
-
-    /// The canvas this device opens by default: one per device for now, until
-    /// there's a document browser.
-    public static func defaultDirectory() throws -> URL {
-        try FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Spiderbrain/Canvases/Default", isDirectory: true)
     }
 
     /// Read the canvas for display, and write anything opening produced.
@@ -103,6 +106,23 @@ public final class CanvasStore {
             // Anything else goes in order after the updates before it, so an update
             // followed by a delete can't be written as a delete followed by an update.
             write(pendingEffects() + immediate)
+        }
+    }
+
+    /// How many batches of changes this store has written since it was opened.
+    /// The library uses it to tell whether a canvas was modified.
+    public private(set) var changesWritten = 0
+
+    /// Rename the canvas, saved immediately.
+    public func setTitle(_ title: String) {
+        flush()
+        do {
+            try document.setTitle(title)
+            document.commit("rename")
+            appendNewChanges()
+            changesWritten += 1
+        } catch {
+            lastError = error
         }
     }
 
@@ -159,6 +179,7 @@ public final class CanvasStore {
             try document.record(effects)
             document.commit()
             appendNewChanges()
+            changesWritten += 1
         } catch {
             lastError = error
         }
