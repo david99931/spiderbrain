@@ -224,6 +224,7 @@ The app opens to your library: every canvas on this device, and the folders they
 | **Open** a canvas | Tap it | Click it |
 | **Back to the library** | **Library** button, top left of the canvas | Same, or **⇧⌘L** |
 | **Rename** a canvas | Long-press → Rename | Right-click → Rename |
+| **Rename** the open canvas | Double-tap its name in the toolbar | Double-click its name in the toolbar (Return saves, Esc cancels) |
 | **Move** a canvas to a folder | Long-press → Move to → pick a folder (or "Library" for none) | Right-click → Move to |
 | **Delete** a canvas | Long-press → Delete, then confirm. **Can't be undone.** | Right-click → Delete |
 | **New folder** | 📁+ button, top right (top level only) | Same, or **⇧⌘N** |

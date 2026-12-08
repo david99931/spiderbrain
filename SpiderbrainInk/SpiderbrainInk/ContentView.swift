@@ -21,6 +21,10 @@ struct ContentView: View {
     @State private var redoToken = 0
     /// Whether a node's text is being typed into, so the menus can step aside.
     @State private var isEditingText = false
+    /// Renaming the canvas in place, from its title in the toolbar.
+    @State private var isRenaming = false
+    @State private var renameText = ""
+    @FocusState private var renameFocused: Bool
 
     // M2 prototype: Auto-detection and sidebar state
     // Stroke and node identities, not array positions: these are held across user
@@ -217,11 +221,12 @@ struct ContentView: View {
     private var menuActions: CanvasMenuActions {
         CanvasMenuActions(
             mode: $interactionMode,
-            hasSelection: selectedNodeId != nil || selectedConnectionId != nil,
+            // While the name is being typed, ⌘Z and ⌘⌫ mustn't reach the canvas.
+            hasSelection: !isRenaming && (selectedNodeId != nil || selectedConnectionId != nil),
             isEditingText: isEditingText,
             isSidebarShown: sidebarExpanded,
             isShared: link.isShared,
-            undo: { undoToken += 1 },
+            undo: { if !isRenaming { undoToken += 1 } },
             redo: { redoToken += 1 },
             deleteSelection: { deleteSelection() },
             clearCanvas: { clearToken += 1 },
@@ -269,6 +274,55 @@ struct ContentView: View {
         }
     }
 
+    /// The canvas name. Double-click or double-tap it to rename; Return or
+    /// clicking away saves, Escape puts the old name back.
+    @ViewBuilder
+    private var canvasTitle: some View {
+        if isRenaming {
+            TextField("Canvas name", text: $renameText)
+                .font(.headline)
+                .textFieldStyle(.roundedBorder)
+                .frame(minWidth: 140, maxWidth: 260)
+                .focused($renameFocused)
+                .submitLabel(.done)
+                .onSubmit(finishRenaming)
+                .onKeyPress(.escape) {
+                    cancelRenaming()
+                    return .handled
+                }
+                .onChange(of: renameFocused) { _, focused in
+                    if !focused { finishRenaming() }
+                }
+        } else {
+            Text(link.title)
+                .font(.headline)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .hoverHighlight(cornerRadius: 6)
+                .onTapGesture(count: 2, perform: startRenaming)
+                .help("Double-click to rename")
+        }
+    }
+
+    private func startRenaming() {
+        renameText = link.title
+        isRenaming = true
+        renameFocused = true
+    }
+
+    private func finishRenaming() {
+        guard isRenaming else { return }
+        isRenaming = false
+        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An empty name keeps the old one rather than raising an error.
+        if !name.isEmpty { link.rename(name) }
+    }
+
+    private func cancelRenaming() {
+        isRenaming = false
+    }
+
     private var controls: some View {
         VStack(spacing: 10) {
             HStack(spacing: 14) {
@@ -278,9 +332,7 @@ struct ContentView: View {
                 .buttonStyle(ToolbarButtonStyle())
                 .help("Back to the library (⇧⌘L)")
 
-                Text(link.title)
-                    .font(.headline)
-                    .lineLimit(1)
+                canvasTitle
 
                 shareControl
 

@@ -18,6 +18,9 @@ final class LinkSession: ObservableObject {
     var onRemoteChange: (() -> Void)?
     /// Save the shared flag. Set by the library.
     var onSharedChanged: ((Bool) -> Void)?
+    /// Rename the canvas in the library, returning the name it was saved as, or
+    /// nil if it couldn't be. Set by the library.
+    var onRename: ((String) -> String?)?
 
     private let store: CanvasStore
     private var link: CanvasLink?
@@ -34,6 +37,13 @@ final class LinkSession: ObservableObject {
         isShared = shared
         onSharedChanged?(shared)
         if shared { startLink() } else { stopLink() }
+    }
+
+    /// Rename the canvas. On a shared canvas this renames it for everyone linked.
+    func rename(_ newTitle: String) {
+        guard let saved = onRename?(newTitle), saved != title else { return }
+        title = saved
+        link?.updateTitle(saved)
     }
 
     /// Stop linking, for closing the canvas. The canvas stays shared.

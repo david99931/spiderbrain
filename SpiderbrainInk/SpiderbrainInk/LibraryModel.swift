@@ -108,6 +108,10 @@ final class LibraryModel: ObservableObject {
             link.onSharedChanged = { [weak self] shared in
                 self?.attempt { try $0.setShared(canvas: id, shared) }
             }
+            link.onRename = { [weak self] title in
+                guard let self, self.attempt({ try $0.rename(canvas: id, to: title) }) != nil else { return nil }
+                return self.library?.canvas(withId: id)?.title
+            }
             openCanvas = OpenCanvas(id: id, store: store, link: link)
         } catch {
             errorMessage = "Couldn't open that canvas: \(error.localizedDescription)"
