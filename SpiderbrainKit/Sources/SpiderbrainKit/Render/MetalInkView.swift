@@ -285,6 +285,7 @@ public final class MetalInkView: UIView {
             target: self,
             action: #selector(handleDoubleTap)
         )
+        self.doubleTapGesture = doubleTapGesture
         doubleTapGesture.numberOfTapsRequired = 2
         doubleTapGesture.delegate = self
         addGestureRecognizer(doubleTapGesture)
@@ -395,6 +396,7 @@ public final class MetalInkView: UIView {
 
         guard isDrawingTouch(touch) else { return }
 
+        drawingWithPointer = touch.type == .indirectPointer
         collector.begin(touch, in: self)
         needsRedraw = true
     }
@@ -1036,6 +1038,10 @@ public final class MetalInkView: UIView {
         needsRedraw = true
     }
 
+    private weak var doubleTapGesture: UITapGestureRecognizer?
+    /// The stroke in progress comes from a mouse or trackpad, not the Pencil.
+    private var drawingWithPointer = false
+
     /// Double tap on a node starts editing its text.
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
         textOverlay.beginEditing(at: gesture.location(in: textOverlay))
@@ -1095,6 +1101,16 @@ extension MetalInkView: UIGestureRecognizerDelegate {
 
     /// Prevent gestures from starting while actively drawing with the Pencil.
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        // In draw mode a mouse click starts a stroke, so a double-click on a node
+        // arrives looking like two strokes. Let it through to edit the node's text,
+        // as a finger double tap does on the iPad. Recognizing it cancels the
+        // clicks, so they leave no dots. Off a node it fails, and the clicks draw.
+        // Never for the Pencil: two quick dots written in a node are ink.
+        if gestureRecognizer === doubleTapGesture, collector.isDrawing, drawingWithPointer {
+            let location = gestureRecognizer.location(in: self)
+            return nodeAt(viewPoint: Vec2(Double(location.x), Double(location.y))) != nil
+        }
+
         // Don't allow pan/zoom to start while drawing
         if collector.isDrawing {
             return false

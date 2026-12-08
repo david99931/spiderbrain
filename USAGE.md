@@ -11,7 +11,7 @@ Use the segmented control at the top left of the toolbar.
 
 | Mode | iPad | Mac |
 |---|---|---|
-| ✏️ **Draw** (default) | Apple Pencil draws. Fingers never draw. | Click-drag draws. |
+| ✏️ **Draw** (default) | Apple Pencil draws. Fingers never draw; a finger double tap on a node still edits its text. | Click-drag draws. Double-clicking a node still edits its text. |
 | ↖️ **Select** | Pencil does nothing. Taps select, double taps edit text. | Clicks select, double clicks edit text, click-drag pans or moves nodes. |
 
 On the iPad you rarely need Select mode, because fingers already select and move things.
